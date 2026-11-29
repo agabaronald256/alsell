@@ -8,6 +8,7 @@ export default function SellerOffers() {
   const [pages, setPages] = useState(1);
   const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
+  const [actingOn, setActingOn] = useState(null);
 
   useEffect(() => {
     const load = async () => {
@@ -21,12 +22,20 @@ export default function SellerOffers() {
     load();
   }, [page]);
 
-  const handleOfferAction = async (offerId, action) => {
+  const handleOfferAction = async (offerId, action, amount) => {
+    setActingOn(offerId);
     try {
-      await api.patch(`/offers/${offerId}/${action}`);
-      setOffers(prev => prev.map(o => o.id === offerId ? { ...o, status: action === 'accept' ? 'accepted' : 'declined' } : o));
-      toast.success(`Offer ${action}ed`);
-    } catch { toast.error('Failed'); }
+      const data = await api.patch(`/offers/${offerId}/${action}`, action === 'counter' ? { amount } : {});
+      setOffers(prev => prev.map(o => o.id === offerId ? { ...o, status: data.status, amount: data.amount } : o));
+      toast.success(action === 'counter' ? 'Counter offer sent' : `Offer ${action}ed`);
+    } catch (error) { toast.error(error?.error || 'Offer action failed'); }
+    finally { setActingOn(null); }
+  };
+
+  const counter = (offer) => {
+    const amount = window.prompt('Enter your counter offer in UGX', String(Math.round(Number(offer.amount))));
+    if (amount === null) return;
+    handleOfferAction(offer.id, 'counter', Number(amount));
   };
 
   if (loading) return <div style={{ padding: 32, color: 'var(--text-muted)', fontFamily: 'var(--font-mono)', fontSize: 12 }}>Loading offers...</div>;
@@ -51,8 +60,9 @@ export default function SellerOffers() {
             <div style={{ fontSize: 11, color: 'var(--text-muted)', marginBottom: 8 }}>from {o.buyer_name} · {o.buyer_rating ? `★ ${Number(o.buyer_rating).toFixed(1)}` : 'No rating'}</div>
             {o.status === 'pending' && (
               <div style={{ display: 'flex', gap: 6 }}>
-                <button onClick={() => handleOfferAction(o.id, 'accept')} style={{ flex: 1, background: 'var(--green-dim)', border: 'none', borderRadius: 6, padding: '7px', fontSize: 12, color: 'var(--green)', cursor: 'pointer', fontWeight: 600 }}>Accept</button>
-                <button onClick={() => handleOfferAction(o.id, 'decline')} style={{ flex: 1, background: 'var(--red-dim)', border: 'none', borderRadius: 6, padding: '7px', fontSize: 12, color: 'var(--red)', cursor: 'pointer', fontWeight: 600 }}>Decline</button>
+                <button disabled={actingOn === o.id} onClick={() => handleOfferAction(o.id, 'accept')} style={{ flex: 1, background: 'var(--green-dim)', border: 'none', borderRadius: 6, padding: '7px', fontSize: 12, color: 'var(--green)', cursor: 'pointer', fontWeight: 600 }}>Accept</button>
+                <button disabled={actingOn === o.id} onClick={() => handleOfferAction(o.id, 'decline')} style={{ flex: 1, background: 'var(--red-dim)', border: 'none', borderRadius: 6, padding: '7px', fontSize: 12, color: 'var(--red)', cursor: 'pointer', fontWeight: 600 }}>Decline</button>
+                <button disabled={actingOn === o.id} onClick={() => counter(o)} style={{ flex: 1, background: 'var(--gold-dim)', border: 'none', borderRadius: 6, padding: '7px', fontSize: 12, color: 'var(--gold)', cursor: 'pointer', fontWeight: 600 }}>Counter</button>
               </div>
             )}
           </div>

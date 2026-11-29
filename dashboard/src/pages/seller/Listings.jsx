@@ -52,6 +52,8 @@ export default function SellerListings() {
             <option value="active">Active</option>
             <option value="sold">Sold</option>
             <option value="paused">Paused</option>
+            <option value="reserved">Reserved</option>
+            <option value="removed">Removed</option>
           </select>
         </div>
         {filtered.length === 0 ? (
@@ -73,7 +75,7 @@ export default function SellerListings() {
               <div style={{ display: 'flex', gap: 4 }}>
                 {l.status === 'active' && <button onClick={() => handleStatusChange(l.id, 'paused')} style={{ fontSize: 10, background: 'var(--surface3)', border: 'none', borderRadius: 5, padding: '2px 7px', color: 'var(--text-muted)', cursor: 'pointer' }}>Pause</button>}
                 {l.status === 'paused' && <button onClick={() => handleStatusChange(l.id, 'active')} style={{ fontSize: 10, background: 'var(--green-dim)', border: 'none', borderRadius: 5, padding: '2px 7px', color: 'var(--green)', cursor: 'pointer' }}>Activate</button>}
-                <button onClick={() => setEditingListing(l)} style={{ fontSize: 10, background: 'var(--gold-dim)', border: 'none', borderRadius: 5, padding: '2px 7px', color: 'var(--gold)', cursor: 'pointer' }}>Edit</button>
+                {l.status !== 'removed' && <button onClick={() => setEditingListing(l)} style={{ fontSize: 10, background: 'var(--gold-dim)', border: 'none', borderRadius: 5, padding: '2px 7px', color: 'var(--gold)', cursor: 'pointer' }}>Edit</button>}
               </div>
             </div>
           </div>

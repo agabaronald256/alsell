@@ -6,6 +6,7 @@ import { API } from '../constants';
 export default function OffersModal({ darkMode, onClose, user, onOpenChat, showToast }) {
   const [offers, setOffers] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [actingOn, setActingOn] = useState(null);
   const bg = darkMode ? G.surface : "#fff";
   const textPrimary = darkMode ? "#fff" : G.ink;
   const textSecondary = darkMode ? "rgba(255,255,255,0.5)" : G.ink2;
@@ -24,13 +25,21 @@ export default function OffersModal({ darkMode, onClose, user, onOpenChat, showT
   useEffect(() => { loadOffers(); }, []);
 
   const handleAction = async (id, action, amount) => {
+    setActingOn(id);
     try {
       const body = action === "counter" ? JSON.stringify({ amount }) : JSON.stringify({});
       const res = await fetch(`${API}/offers/${id}/${action}`, { method: "PATCH", headers: authHeaders(), body });
       const data = await res.json();
       if (res.ok) await loadOffers();
       else showToast(data.error || "Action failed");
-    } catch (err) { console.error(err); }
+    } catch { showToast("Network error — please try again"); }
+    finally { setActingOn(null); }
+  };
+
+  const counter = (offer) => {
+    const amount = window.prompt("Enter your counter offer in UGX", String(Math.round(Number(offer.amount))));
+    if (amount === null) return;
+    handleAction(offer.id, "counter", Number(amount));
   };
 
   const statusColor = (s) => {
@@ -59,7 +68,7 @@ export default function OffersModal({ darkMode, onClose, user, onOpenChat, showT
           )}
           {offers.map((o) => {
             const sc = statusColor(o.status);
-            const isSeller = o.seller_id === user?.id;
+            const isSeller = String(o.seller_id) === String(user?.id);
             return (
               <div key={o.id} style={{ background: darkMode ? G.surface2 : G.cream, borderRadius: 12, padding: "14px 16px", marginBottom: 10 }}>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 8 }}>
@@ -75,10 +84,20 @@ export default function OffersModal({ darkMode, onClose, user, onOpenChat, showT
                     style={{ background: "transparent", border: `1px solid ${borderColor}`, borderRadius: 8, padding: "6px 14px", fontSize: 12, color: textSecondary, cursor: "pointer", fontFamily: "DM Sans,sans-serif" }}>💬 Chat</button>
                   {isSeller && o.status === "pending" && (
                     <>
-                      <button onClick={() => handleAction(o.id, "accept")}
+                      <button disabled={actingOn === o.id} onClick={() => handleAction(o.id, "accept")}
                         style={{ background: G.greenBg, border: "none", borderRadius: 8, padding: "6px 14px", fontSize: 12, color: G.green, fontWeight: 600, cursor: "pointer", fontFamily: "DM Sans,sans-serif" }}>Accept</button>
-                      <button onClick={() => handleAction(o.id, "decline")}
+                      <button disabled={actingOn === o.id} onClick={() => handleAction(o.id, "decline")}
                         style={{ background: G.redBg, border: "none", borderRadius: 8, padding: "6px 14px", fontSize: 12, color: G.red, fontWeight: 600, cursor: "pointer", fontFamily: "DM Sans,sans-serif" }}>Decline</button>
+                      <button disabled={actingOn === o.id} onClick={() => counter(o)}
+                        style={{ background: G.goldBg, border: "none", borderRadius: 8, padding: "6px 14px", fontSize: 12, color: G.goldDark, fontWeight: 600, cursor: "pointer", fontFamily: "DM Sans,sans-serif" }}>Counter</button>
+                    </>
+                  )}
+                  {!isSeller && o.status === "countered" && (
+                    <>
+                      <button disabled={actingOn === o.id} onClick={() => handleAction(o.id, "accept-counter")}
+                        style={{ background: G.greenBg, border: "none", borderRadius: 8, padding: "6px 14px", fontSize: 12, color: G.green, fontWeight: 600, cursor: "pointer", fontFamily: "DM Sans,sans-serif" }}>Accept counter</button>
+                      <button disabled={actingOn === o.id} onClick={() => handleAction(o.id, "decline-counter")}
+                        style={{ background: G.redBg, border: "none", borderRadius: 8, padding: "6px 14px", fontSize: 12, color: G.red, fontWeight: 600, cursor: "pointer", fontFamily: "DM Sans,sans-serif" }}>Decline counter</button>
                     </>
                   )}
                 </div>

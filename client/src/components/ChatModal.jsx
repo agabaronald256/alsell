@@ -7,6 +7,8 @@ import { API } from '../constants';
 export default function ChatModal({ offer, darkMode, onClose, user }) {
   const [messages, setMessages] = useState([]);
   const [body, setBody] = useState("");
+  const [chatError, setChatError] = useState("");
+  const [joined, setJoined] = useState(false);
   const socketRef = useRef(null);
   const bottomRef = useRef(null);
   const bg = darkMode ? G.surface : "#fff";
@@ -18,24 +20,35 @@ export default function ChatModal({ offer, darkMode, onClose, user }) {
     fetch(`${API}/messages/${offer.id}`, { headers: authHeaders() })
       .then((r) => r.json())
       .then((data) => Array.isArray(data) && setMessages(data));
-    const s = io(SOCKET_URL, { reconnection: true, reconnectionAttempts: 5 });
-    s.emit("join_room", offer.id);
+    const s = io(SOCKET_URL, {
+      reconnection: true,
+      reconnectionAttempts: 5,
+      auth: { token: localStorage.getItem("alsel_token") },
+    });
+    s.on("connect", () => {
+      s.emit("join_room", offer.id, (result) => {
+        if (result?.error) setChatError(result.error);
+        else { setChatError(""); setJoined(true); }
+      });
+    });
+    s.on("connect_error", () => setChatError("Chat connection failed. Please sign in again."));
+    s.on("disconnect", () => setJoined(false));
     s.on("receive_message", (msg) => setMessages((prev) => [...prev, msg]));
     socketRef.current = s;
-    return () => s.disconnect();
+    return () => { setJoined(false); s.disconnect(); };
   }, [offer.id]);
 
   useEffect(() => { bottomRef.current?.scrollIntoView({ behavior: "smooth" }); }, [messages]);
 
   const sendMessage = () => {
-    if (!body.trim() || !socketRef.current) return;
+    if (!body.trim() || !socketRef.current || !joined) return;
     socketRef.current.emit("send_message", {
       offer_id: offer.id,
-      sender_id: user.id,
-      sender_name: user.username,
       body: body.trim(),
+    }, (result) => {
+      if (result?.error) setChatError(result.error);
+      else { setChatError(""); setBody(""); }
     });
-    setBody("");
   };
 
   return (
@@ -53,7 +66,7 @@ export default function ChatModal({ offer, darkMode, onClose, user }) {
             <div style={{ textAlign: "center", color: textSecondary, fontSize: 13, fontFamily: "DM Sans,sans-serif", marginTop: 40 }}>No messages yet. Start the conversation.</div>
           )}
           {messages.map((m) => {
-            const isMe = m.sender_id === user.id;
+            const isMe = String(m.sender_id) === String(user.id);
             return (
               <div key={m.id} style={{ display: "flex", justifyContent: isMe ? "flex-end" : "flex-start" }}>
                 <div style={{ maxWidth: "72%", background: isMe ? G.gold : (darkMode ? G.surface2 : G.cream), borderRadius: isMe ? "14px 14px 4px 14px" : "14px 14px 14px 4px", padding: "10px 14px" }}>
@@ -72,9 +85,10 @@ export default function ChatModal({ offer, darkMode, onClose, user }) {
           <input value={body} onChange={(e) => setBody(e.target.value)} onKeyDown={(e) => e.key === "Enter" && sendMessage()}
             placeholder="Type a message..."
             style={{ flex: 1, background: darkMode ? G.surface2 : G.cream, border: `1px solid ${borderColor}`, borderRadius: 10, padding: "10px 14px", fontSize: 14, color: textPrimary, fontFamily: "DM Sans,sans-serif", outline: "none" }} />
-          <button onClick={sendMessage}
+          <button onClick={sendMessage} disabled={!joined || !body.trim()}
             style={{ background: G.gold, color: G.black, border: "none", borderRadius: 10, padding: "0 18px", fontSize: 14, fontWeight: 700, cursor: "pointer", fontFamily: "DM Sans,sans-serif" }}>Send</button>
         </div>
+        {chatError && <div role="alert" style={{ padding: "0 16px 12px", color: "#d9534f", fontSize: 12, fontFamily: "DM Sans,sans-serif" }}>{chatError}</div>}
       </div>
     </div>
   );

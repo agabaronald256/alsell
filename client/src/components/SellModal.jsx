@@ -5,6 +5,7 @@ import LocationPicker from "./LocationPicker";
 
 export default function SellModal({ darkMode, onClose, onPost, showToast }) {
   const [step, setStep] = useState(1);
+  const [posting, setPosting] = useState(false);
   const [sellMode, setSellMode] = useState("fixed");
   const [auctionForm, setAuctionForm] = useState({ duration_hours: 24, reserve_price: "" });
   const [form, setForm] = useState({
@@ -671,7 +672,14 @@ export default function SellModal({ darkMode, onClose, onPost, showToast }) {
               </button>
             ) : (
               <button
-                onClick={() => { onPost(form, sellMode, auctionForm); onClose(); }}
+                disabled={posting}
+                onClick={async () => {
+                  setPosting(true);
+                  try {
+                    const posted = await onPost(form, sellMode, auctionForm);
+                    if (posted) onClose();
+                  } finally { setPosting(false); }
+                }}
                 style={{
                   flex: 2,
                   background: G.gold,
@@ -681,11 +689,12 @@ export default function SellModal({ darkMode, onClose, onPost, showToast }) {
                   fontSize: 14,
                   fontWeight: 700,
                   color: G.black,
-                  cursor: "pointer",
+                  cursor: posting ? "not-allowed" : "pointer",
                   fontFamily: "DM Sans,sans-serif",
+                  opacity: posting ? 0.7 : 1,
                 }}
               >
-                {sellMode === "auction" ? "Start auction ⏱" : "Post listing ✓"}
+                {posting ? "Posting..." : sellMode === "auction" ? "Start auction ⏱" : "Post listing ✓"}
               </button>
             )}
           </div>

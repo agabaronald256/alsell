@@ -7,6 +7,10 @@ export default function AuthModal({ darkMode, onClose, onAuth }) {
   const [form, setForm] = useState({ email: "", username: "", password: "" });
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const [requiresTwoFactor, setRequiresTwoFactor] = useState(false);
+  const [twoFactorUserId, setTwoFactorUserId] = useState(null);
+  const [twoFactorCode, setTwoFactorCode] = useState("");
+  const [useBackupCode, setUseBackupCode] = useState(false);
   const bg = darkMode ? G.surface : "#fff";
   const textPrimary = darkMode ? "#fff" : G.ink;
   const textSecondary = darkMode ? "rgba(255,255,255,0.5)" : G.ink2;
@@ -22,6 +26,33 @@ export default function AuthModal({ darkMode, onClose, onAuth }) {
       const res = await fetch(`${API}${endpoint}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
       const data = await res.json();
       if (!res.ok) { setError(data.error || "Something went wrong"); return; }
+      if (data.requires_2fa) {
+        setTwoFactorUserId(data.user_id);
+        setRequiresTwoFactor(true);
+        return;
+      }
+      localStorage.setItem("alsel_token", data.token);
+      localStorage.setItem("alsel_user", JSON.stringify(data.user));
+      onAuth(data.user);
+      onClose();
+    } catch { setError("Network error — please try again"); }
+    finally { setLoading(false); }
+  };
+
+  const handleTwoFactorSubmit = async () => {
+    setError("");
+    setLoading(true);
+    try {
+      const res = await fetch(`${API}/auth/login/2fa`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          user_id: twoFactorUserId,
+          ...(useBackupCode ? { backup_code: twoFactorCode } : { token: twoFactorCode }),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) { setError(data.error || "Invalid authentication code"); return; }
       localStorage.setItem("alsel_token", data.token);
       localStorage.setItem("alsel_user", JSON.stringify(data.user));
       onAuth(data.user);
@@ -37,6 +68,28 @@ export default function AuthModal({ darkMode, onClose, onAuth }) {
           <div style={{ fontSize: 22, fontWeight: 700, color: G.gold, fontFamily: "DM Sans,sans-serif", letterSpacing: -0.5 }}>al<span style={{ color: "#fff" }}>sel</span></div>
           <button onClick={onClose} style={{ background: "rgba(255,255,255,0.08)", border: "none", borderRadius: "50%", width: 30, height: 30, color: "#fff", cursor: "pointer", fontSize: 16, display: "flex", alignItems: "center", justifyContent: "center" }}>×</button>
         </div>
+        {requiresTwoFactor ? (
+          <div style={{ padding: "24px", display: "flex", flexDirection: "column", gap: 14 }}>
+            <div style={{ fontSize: 15, fontWeight: 600, color: textPrimary, fontFamily: "DM Sans,sans-serif" }}>Two-factor verification</div>
+            <div style={{ fontSize: 13, color: textSecondary, fontFamily: "DM Sans,sans-serif" }}>Enter the code from your authenticator app{useBackupCode ? " or a saved backup code" : ""}.</div>
+            <input autoFocus style={inputStyle} inputMode={useBackupCode ? "text" : "numeric"} autoComplete="one-time-code"
+              maxLength={useBackupCode ? 12 : 6} value={twoFactorCode}
+              onChange={e => setTwoFactorCode(e.target.value)}
+              onKeyDown={e => e.key === "Enter" && handleTwoFactorSubmit()}
+              placeholder={useBackupCode ? "Backup code" : "000000"} />
+            {error && <div role="alert" style={{ background: "rgba(220,50,50,0.1)", border: "1px solid rgba(220,50,50,0.3)", borderRadius: 8, padding: "10px 14px", fontSize: 13, color: "#E05050", fontFamily: "DM Sans,sans-serif" }}>{error}</div>}
+            <button onClick={handleTwoFactorSubmit} disabled={loading || !twoFactorCode.trim()}
+              style={{ background: G.gold, color: G.black, border: "none", borderRadius: 10, padding: "13px", fontSize: 14, fontWeight: 700, cursor: loading ? "not-allowed" : "pointer", fontFamily: "DM Sans,sans-serif", opacity: loading ? 0.7 : 1 }}>
+              {loading ? "Verifying..." : "Verify and sign in"}
+            </button>
+            <button onClick={() => { setUseBackupCode(!useBackupCode); setTwoFactorCode(""); setError(""); }}
+              style={{ background: "transparent", border: "none", color: G.gold, cursor: "pointer", fontSize: 12, fontFamily: "DM Sans,sans-serif" }}>
+              {useBackupCode ? "Use authenticator code" : "Use a backup code"}
+            </button>
+            <button onClick={() => { setRequiresTwoFactor(false); setTwoFactorCode(""); setError(""); }}
+              style={{ background: "transparent", border: `1px solid ${borderColor}`, borderRadius: 9, color: textSecondary, padding: 10, cursor: "pointer", fontSize: 13, fontFamily: "DM Sans,sans-serif" }}>Back to sign in</button>
+          </div>
+        ) : <>
         <div style={{ display: "flex", borderBottom: `1px solid ${borderColor}` }}>
           {["login", "register"].map((m) => (
             <button key={m} onClick={() => { setMode(m); setError(""); }}
@@ -81,6 +134,7 @@ export default function AuthModal({ darkMode, onClose, onAuth }) {
             {loading ? "Please wait..." : mode === "login" ? "Sign in" : "Create account"}
           </button>
         </div>
+        </>}
       </div>
     </div>
   );

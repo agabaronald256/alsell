@@ -16,6 +16,7 @@ export default function ListingDetail({ listing, darkMode, onClose, isFaved, onF
   const [offerSent, setOfferSent] = useState(false);
   const [sending, setSending] = useState(false);
   const [showReview, setShowReview] = useState(false);
+  const [reviewEligible, setReviewEligible] = useState(false);
   const [reviewForm, setReviewForm] = useState({ rating: 5, comment: "" });
   const [reviewSent, setReviewSent] = useState(false);
   const [submittingReview, setSubmittingReview] = useState(false);
@@ -29,6 +30,14 @@ export default function ListingDetail({ listing, darkMode, onClose, isFaved, onF
         .then(data => !data.error && setAuction(data));
     }
   }, [listing.id, listing.is_auction]);
+  useEffect(() => {
+    setReviewEligible(false);
+    if (!user) return;
+    fetch(`${API}/reviews/eligibility/${listing.id}`, { headers: authHeaders() })
+      .then(r => r.ok ? r.json() : null)
+      .then(data => setReviewEligible(Boolean(data?.eligible)))
+      .catch(() => setReviewEligible(false));
+  }, [listing.id, user]);
   const cond = conditionColor(listing.condition);
   const bg = darkMode ? G.surface : "#fff";
   const textPrimary = darkMode ? "#fff" : G.ink;
@@ -140,8 +149,12 @@ export default function ListingDetail({ listing, darkMode, onClose, isFaved, onF
                 <div style={{ fontSize: 24, fontWeight: 700, color: G.gold, fontFamily: "DM Sans,sans-serif" }}>{fmt(auction.current_price)}</div>
                 <div style={{ fontSize: 12, color: textSecondary, fontFamily: "DM Sans,sans-serif", marginTop: 2 }}>{auction.bid_count || 0} bids · started at {fmt(auction.starting_price)}</div>
               </div>
-              <button onClick={() => { if (!user) { onAuthRequired(); return; } setShowBidModal(true); }}
-                style={{ width: "100%", background: G.gold, color: G.black, border: "none", borderRadius: 10, padding: "13px", fontSize: 14, fontWeight: 700, cursor: "pointer", fontFamily: "DM Sans,sans-serif" }}>⏱ Place a bid</button>
+              {auction.status === 'active' && new Date(auction.ends_at) > new Date() ? (
+                <button onClick={() => { if (!user) { onAuthRequired(); return; } setShowBidModal(true); }}
+                  style={{ width: "100%", background: G.gold, color: G.black, border: "none", borderRadius: 10, padding: "13px", fontSize: 14, fontWeight: 700, cursor: "pointer", fontFamily: "DM Sans,sans-serif" }}>⏱ Place a bid</button>
+              ) : (
+                <div style={{ padding: 12, borderRadius: 10, background: darkMode ? G.surface2 : G.cream, color: textSecondary, fontSize: 13, textAlign: 'center' }}>Auction ended</div>
+              )}
               {showBidModal && (
                 <div style={{ position: "fixed", inset: 0, zIndex: 300, overflowY: "auto" }}>
                   <BidModal listing={listing} auction={auction} darkMode={darkMode} onClose={() => setShowBidModal(false)} user={user}
@@ -149,7 +162,7 @@ export default function ListingDetail({ listing, darkMode, onClose, isFaved, onF
                 </div>
               )}
             </div>
-          ) : !listing.is_auction ? (
+          ) : !listing.is_auction && String(listing.user_id) !== String(user?.id) ? (
             !offerSent ? (
               <div style={{ marginBottom: 12 }}>
                 <label style={{ fontSize: 12, color: textSecondary, fontFamily: "DM Sans,sans-serif", display: "block", marginBottom: 6 }}>Your offer (UGX)</label>
@@ -172,7 +185,7 @@ export default function ListingDetail({ listing, darkMode, onClose, isFaved, onF
           ) : null}
 
           {/* Leave a review */}
-          {user && listing.user_id !== user.id && (
+          {user && reviewEligible && listing.user_id !== user.id && (
             <div style={{ marginTop: 12 }}>
               {!showReview ? (
                 <button onClick={() => setShowReview(true)}

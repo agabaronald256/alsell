@@ -9,6 +9,7 @@ const GoogleStrategy = require('passport-google-oauth20').Strategy;
 const jwt = require('jsonwebtoken');
 const db = require('./db');
 const { computeTrustScore } = require('./services/trustScore');
+const { createAuthHandoff } = require('./services/authHandoff');
 
 dotenv.config();
 
@@ -97,15 +98,12 @@ app.get('/api/auth/google',
   passport.authenticate('google', { scope: ['profile', 'email'] })
 );
 app.get('/api/auth/google/callback',
-  passport.authenticate('google', { failureRedirect: `${process.env.CLIENT_URL}/login` }),
-  (req, res) => {
-    const token = jwt.sign(
-      { id: req.user.id, email: req.user.email, role: req.user.role },
-      process.env.JWT_SECRET,
-      { expiresIn: process.env.JWT_EXPIRES_IN }
-    );
-    const user = { id: req.user.id, email: req.user.email, username: req.user.username, role: req.user.role };
-    res.redirect(`${process.env.CLIENT_URL}?token=${token}&user=${encodeURIComponent(JSON.stringify(user))}`);
+  passport.authenticate('google', { failureRedirect: `${process.env.CLIENT_URL}/?auth_error=google` }),
+  async (req, res, next) => {
+    try {
+      const code = await createAuthHandoff(req.user.id);
+      res.redirect(`${process.env.CLIENT_URL}/?handoff=${encodeURIComponent(code)}`);
+    } catch (err) { next(err); }
   }
 );
 
@@ -139,22 +137,73 @@ app.get('/api/health', (req, res) => {
 });
 
 // ── Socket.io ──────────────────────────────────────────────────
+io.use((socket, next) => {
+  const token = socket.handshake.auth?.token;
+  if (!token) return next(new Error('Authentication required'));
+  try {
+    const user = jwt.verify(token, process.env.JWT_SECRET);
+    if (!user?.id || user.role === 'banned') return next(new Error('Account unavailable'));
+    socket.user = user;
+    next();
+  } catch {
+    next(new Error('Invalid or expired token'));
+  }
+});
+
 io.on('connection', (socket) => {
   console.log('User connected:', socket.id);
-  socket.on('join_room', (offer_id) => {
-    socket.join(offer_id);
-    console.log(`Socket ${socket.id} joined room ${offer_id}`);
-  });
-  socket.on('send_message', async (data) => {
-    const { offer_id, sender_id, sender_name, body } = data;
+  socket.on('join_room', async (offerId, acknowledge) => {
+    const ack = typeof acknowledge === 'function' ? acknowledge : () => {};
+    if (!Number.isInteger(Number(offerId)) || Number(offerId) < 1)
+      return ack({ error: 'A valid offer is required' });
     try {
+      const offer = await db.query(
+        `SELECT o.buyer_id, l.user_id AS seller_id
+         FROM offers o JOIN listings l ON l.id=o.listing_id
+         WHERE o.id=$1`,
+        [offerId]
+      );
+      if (!offer.rows.length) return ack({ error: 'Offer not found' });
+      const { buyer_id, seller_id } = offer.rows[0];
+      if (String(socket.user.id) !== String(buyer_id) && String(socket.user.id) !== String(seller_id))
+        return ack({ error: 'Not authorized' });
+      socket.join(String(Number(offerId)));
+      ack({ ok: true });
+    } catch (err) {
+      console.error('Join chat error:', err.message);
+      ack({ error: 'Unable to join chat' });
+    }
+  });
+  socket.on('send_message', async (data, acknowledge) => {
+    const ack = typeof acknowledge === 'function' ? acknowledge : () => {};
+    const payload = data && typeof data === 'object' ? data : {};
+    const offerId = Number(payload.offer_id);
+    const body = typeof payload.body === 'string' ? payload.body.trim() : '';
+    if (!Number.isInteger(offerId) || offerId < 1 || !body) return ack({ error: 'Offer and message are required' });
+    if (body.length > 2000) return ack({ error: 'Message must be 2000 characters or fewer' });
+    try {
+      const offer = await db.query(
+        `SELECT o.buyer_id, l.user_id AS seller_id
+         FROM offers o JOIN listings l ON l.id=o.listing_id
+         WHERE o.id=$1`,
+        [offerId]
+      );
+      if (!offer.rows.length) return ack({ error: 'Offer not found' });
+      const { buyer_id, seller_id } = offer.rows[0];
+      if (String(socket.user.id) !== String(buyer_id) && String(socket.user.id) !== String(seller_id))
+        return ack({ error: 'Not authorized' });
+
       const result = await db.query(
         `INSERT INTO messages (offer_id, sender_id, body) VALUES ($1,$2,$3) RETURNING *`,
-        [offer_id, sender_id, body]
+        [offerId, socket.user.id, body]
       );
-      io.to(offer_id).emit('receive_message', { ...result.rows[0], sender_name });
+      const sender = await db.query('SELECT username FROM users WHERE id=$1', [socket.user.id]);
+      const message = { ...result.rows[0], sender_name: sender.rows[0]?.username || 'User' };
+      io.to(String(offerId)).emit('receive_message', message);
+      ack({ ok: true, message });
     } catch (err) {
       console.error('Message error:', err.message);
+      ack({ error: 'Unable to send message' });
     }
   });
   socket.on('disconnect', () => console.log('User disconnected:', socket.id));

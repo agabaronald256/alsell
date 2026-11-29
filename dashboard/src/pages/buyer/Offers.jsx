@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { format } from 'date-fns';
 import api from '../../lib/api';
 import Pagination from '../../components/Pagination';
@@ -9,18 +9,33 @@ export default function BuyerOffers() {
   const [pages, setPages] = useState(1);
   const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
+  const [actingOn, setActingOn] = useState(null);
+
+  const loadOffers = useCallback(async () => {
+    const res = await api.get(`/buyer/offers?page=${page}`);
+    setOffers(res.offers || []);
+    setPages(res.pages || 1);
+  }, [page]);
 
   useEffect(() => {
     const load = async () => {
       try {
-        const res = await api.get(`/buyer/offers?page=${page}`);
-        setOffers(res.offers || []);
-        setPages(res.pages || 1);
+        await loadOffers();
       } catch { toast.error('Failed to load offers'); }
       finally { setLoading(false); }
     };
     load();
-  }, [page]);
+  }, [loadOffers]);
+
+  const respondToCounter = async (offer, action) => {
+    setActingOn(offer.id);
+    try {
+      const data = await api.patch(`/offers/${offer.id}/${action}`);
+      setOffers(prev => prev.map(o => o.id === offer.id ? { ...o, status: data.status } : o));
+      toast.success(action === 'accept-counter' ? 'Counter offer accepted' : 'Counter offer declined');
+    } catch (error) { toast.error(error?.response?.data?.error || 'Unable to update offer'); }
+    finally { setActingOn(null); }
+  };
 
   if (loading) return <div style={{ padding: 32, color: 'var(--text-muted)', fontFamily: 'var(--font-mono)', fontSize: 12 }}>Loading...</div>;
 
@@ -42,7 +57,13 @@ export default function BuyerOffers() {
               <div style={{ fontSize: 14, fontWeight: 700, fontFamily: 'var(--font-mono)', color: 'var(--gold)' }}>UGX {Number(o.amount).toLocaleString()}</div>
               <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>from {o.seller_name} {o.seller_verified ? '✓' : ''} · {format(new Date(o.created_at), 'MMM d')}</div>
             </div>
-            <span style={{ fontSize: 10, fontWeight: 600, padding: '3px 10px', borderRadius: 20, background: o.status === 'accepted' ? 'var(--green-dim)' : o.status === 'declined' ? 'var(--red-dim)' : 'var(--gold-dim)', color: o.status === 'accepted' ? 'var(--green)' : o.status === 'declined' ? 'var(--red)' : 'var(--gold)', fontFamily: 'var(--font-mono)', whiteSpace: 'nowrap' }}>{o.status}</span>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+              <span style={{ fontSize: 10, fontWeight: 600, padding: '3px 10px', borderRadius: 20, background: o.status === 'accepted' ? 'var(--green-dim)' : o.status === 'declined' ? 'var(--red-dim)' : 'var(--gold-dim)', color: o.status === 'accepted' ? 'var(--green)' : o.status === 'declined' ? 'var(--red)' : 'var(--gold)', fontFamily: 'var(--font-mono)', whiteSpace: 'nowrap' }}>{o.status}</span>
+              {o.status === 'countered' && <>
+                <button disabled={actingOn === o.id} onClick={() => respondToCounter(o, 'accept-counter')} style={{ border: 0, borderRadius: 6, padding: '6px 9px', background: 'var(--green-dim)', color: 'var(--green)', fontSize: 11, cursor: 'pointer' }}>Accept</button>
+                <button disabled={actingOn === o.id} onClick={() => respondToCounter(o, 'decline-counter')} style={{ border: 0, borderRadius: 6, padding: '6px 9px', background: 'var(--red-dim)', color: 'var(--red)', fontSize: 11, cursor: 'pointer' }}>Decline</button>
+              </>}
+            </div>
           </div>
         ))}
         <Pagination page={page} pages={pages} onPageChange={setPage} />

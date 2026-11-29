@@ -12,6 +12,7 @@ export default function BundlesModal({ darkMode, onClose, user, onAuthRequired, 
   const [myListings, setMyListings] = useState([]);
   const [form, setForm] = useState({ title: "", description: "", bundle_price: "", listing_ids: [] });
   const [creating, setCreating] = useState(false);
+  const [deleting, setDeleting] = useState(null);
   const [selectedBundle, setSelectedBundle] = useState(null);
   const bg = darkMode ? G.surface : "#fff";
   const textPrimary = darkMode ? "#fff" : G.ink;
@@ -21,7 +22,9 @@ export default function BundlesModal({ darkMode, onClose, user, onAuthRequired, 
 
   useEffect(() => {
     fetch(`${API}/bundles`)
-      .then(r => r.json()).then(data => { setBundles(Array.isArray(data)?data:[]); setLoading(false); });
+      .then(r => r.json()).then(data => { setBundles(Array.isArray(data)?data:[]); })
+      .catch(err => console.error('Bundle load failed:', err))
+      .finally(() => setLoading(false));
   }, []);
 
   const loadMyListings = async () => {
@@ -40,18 +43,39 @@ export default function BundlesModal({ darkMode, onClose, user, onAuthRequired, 
       });
       const data = await res.json();
       if (res.ok) {
-        setBundles(prev => [data, ...prev]);
+        const originalPrice = myListings.filter(l => form.listing_ids.includes(l.id)).reduce((sum, item) => sum + Number(item.price), 0);
+        setBundles(prev => [{ ...data, seller: user.username, item_count: form.listing_ids.length, original_price: originalPrice }, ...prev]);
         setShowCreate(false);
         setForm({ title: "", description: "", bundle_price: "", listing_ids: [] });
         showToast("Bundle created!");
+        fetch(API + '/bundles').then(r => r.json()).then(refreshed => {
+          if (Array.isArray(refreshed)) setBundles(refreshed);
+        }).catch(() => {});
       } else showToast(data.error || "Failed to create bundle");
     } catch { showToast("Network error"); }
     finally { setCreating(false); }
   };
 
+  const handleDelete = async (bundle) => {
+    if (!window.confirm(`Remove the bundle "${bundle.title}"?`)) return;
+    setDeleting(bundle.id);
+    try {
+      const res = await fetch(`${API}/bundles/${bundle.id}`, { method: 'DELETE', headers: authHeaders() });
+      const data = await res.json();
+      if (!res.ok) { showToast(data.error || 'Could not remove bundle'); return; }
+      setBundles(prev => prev.filter(item => item.id !== bundle.id));
+      if (selectedBundle?.id === bundle.id) setSelectedBundle(null);
+      showToast('Bundle removed');
+    } catch { showToast('Network error — please try again'); }
+    finally { setDeleting(null); }
+  };
+
   const toggleListing = (id) => {
     setForm(f => ({ ...f, listing_ids: f.listing_ids.includes(id) ? f.listing_ids.filter(i => i !== id) : [...f.listing_ids, id] }));
   };
+
+  const selectedTotal = myListings.filter(l => form.listing_ids.includes(l.id)).reduce((sum, item) => sum + Number(item.price), 0);
+  const bundlePrice = Number(form.bundle_price);
 
   return (
     <div style={{ minHeight: "100vh", background: "rgba(0,0,0,0.75)", display: "flex", alignItems: "flex-start", justifyContent: "center", padding: "40px 20px" }}>
@@ -97,10 +121,12 @@ export default function BundlesModal({ darkMode, onClose, user, onAuthRequired, 
                 )}
                 {form.listing_ids.length >= 2 && form.bundle_price && (
                   <div style={{ background: darkMode?G.surface2:G.cream, borderRadius: 9, padding: "10px 14px", fontSize: 13, color: G.gold, fontFamily: "DM Sans,sans-serif", fontWeight: 500 }}>
-                    Bundle saves buyers UGX {(myListings.filter(l => form.listing_ids.includes(l.id)).reduce((s,l)=>s+Number(l.price),0) - Number(form.bundle_price)).toLocaleString()}
+                    {bundlePrice > 0 && bundlePrice < selectedTotal
+                      ? `Bundle saves buyers UGX ${(selectedTotal - bundlePrice).toLocaleString()}`
+                      : 'Bundle price must be below the combined listing prices'}
                   </div>
                 )}
-                <button onClick={handleCreate} disabled={creating || form.listing_ids.length < 2 || !form.title || !form.bundle_price}
+                <button onClick={handleCreate} disabled={creating || form.listing_ids.length < 2 || !form.title.trim() || !form.bundle_price || bundlePrice >= selectedTotal}
                   style={{ background: G.gold, border: "none", borderRadius: 9, padding: "11px", fontSize: 14, fontWeight: 700, color: G.black, cursor: "pointer", fontFamily: "DM Sans,sans-serif", opacity: creating?0.7:1 }}>
                   {creating ? "Creating..." : "Create bundle"}
                 </button>
@@ -131,6 +157,12 @@ export default function BundlesModal({ darkMode, onClose, user, onAuthRequired, 
                     )}
                   </div>
                 </div>
+                {String(b.seller_id) === String(user?.id) && (
+                  <button disabled={deleting === b.id} onClick={e => { e.stopPropagation(); handleDelete(b); }}
+                    style={{ border: `1px solid ${borderColor}`, background: 'transparent', borderRadius: 7, padding: '5px 10px', color: textSecondary, cursor: deleting === b.id ? 'not-allowed' : 'pointer', fontSize: 11 }}>
+                    {deleting === b.id ? 'Removing...' : 'Remove bundle'}
+                  </button>
+                )}
                 {b.description && <div style={{ fontSize: 13, color: textSecondary, fontFamily: "DM Sans,sans-serif", marginBottom: 8 }}>{b.description}</div>}
                 {selectedBundle?.id === b.id && (
                   <BundleDetail bundleId={b.id} darkMode={darkMode} textSecondary={textSecondary} textPrimary={textPrimary} borderColor={borderColor} user={user} onAuthRequired={onAuthRequired} showToast={showToast} onClose={onClose} />

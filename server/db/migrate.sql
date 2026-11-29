@@ -164,6 +164,10 @@ CREATE TABLE IF NOT EXISTS bundle_items (
   UNIQUE(bundle_id, listing_id)
 );
 
+-- Offers may target a bundle while retaining its first listing as the chat anchor.
+ALTER TABLE offers ADD COLUMN IF NOT EXISTS bundle_id INTEGER REFERENCES bundles(id);
+CREATE INDEX IF NOT EXISTS idx_offers_bundle_id ON offers(bundle_id);
+
 -- ── Two-factor auth ──────────────────────────────────────────────
 CREATE TABLE IF NOT EXISTS two_factor_auth (
   user_id      INTEGER PRIMARY KEY REFERENCES users(id),
@@ -172,6 +176,17 @@ CREATE TABLE IF NOT EXISTS two_factor_auth (
   backup_codes TEXT[],
   created_at   TIMESTAMP DEFAULT NOW()
 );
+
+-- One-use codes for handing a session from the marketplace to the dashboard.
+CREATE TABLE IF NOT EXISTS auth_handoffs (
+  id          SERIAL PRIMARY KEY,
+  code_hash   TEXT NOT NULL UNIQUE,
+  user_id     INTEGER NOT NULL REFERENCES users(id),
+  expires_at  TIMESTAMP NOT NULL,
+  consumed_at TIMESTAMP,
+  created_at  TIMESTAMP DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_auth_handoffs_expires_at ON auth_handoffs(expires_at);
 
 -- ── Device fingerprints ──────────────────────────────────────────
 CREATE TABLE IF NOT EXISTS device_fingerprints (
@@ -232,11 +247,3 @@ CREATE INDEX IF NOT EXISTS idx_reports_status ON reports(status);
 CREATE INDEX IF NOT EXISTS idx_login_history_user_id ON login_history(user_id);
 CREATE INDEX IF NOT EXISTS idx_device_fingerprints_user_id ON device_fingerprints(user_id);
 CREATE INDEX IF NOT EXISTS idx_admin_log_admin_id ON admin_log(admin_id);
-
--- ── Seed admin user ──────────────────────────────────────────────
--- Email:    ronnexronnie@gmail.com
--- Password: Phaneroo@12
--- Role:     superadmin
-INSERT INTO users (email, username, password_hash, role, is_verified)
-VALUES ('ronnexronnie@gmail.com', 'admin', '$2a$10$FMmFDipGAVjmfyDe.Z/Cw.eTOh8RseAD.WNQDuzleSiDQVjTUsyiK', 'superadmin', true)
-ON CONFLICT (email) DO NOTHING;

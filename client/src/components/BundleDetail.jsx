@@ -1,19 +1,42 @@
 import { useState, useEffect } from 'react';
 import { G } from '../constants';
-import { fmt } from '../utils';
+import { fmt, authHeaders } from '../utils';
 import { API } from '../constants';
 import ListingPlaceholder from './ListingPlaceholder';
 
 export default function BundleDetail({ bundleId, textSecondary, textPrimary, borderColor, user, onAuthRequired, showToast }) {
   const [detail, setDetail] = useState(null);
   const [offerSent, setOfferSent] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [loadError, setLoadError] = useState(false);
 
   useEffect(() => {
+    setLoadError(false);
     fetch(`${API}/bundles/${bundleId}`)
-      .then(r => r.json()).then(data => !data.error && setDetail(data));
+      .then(async r => {
+        const data = await r.json();
+        if (!r.ok) throw new Error(data.error || 'Bundle unavailable');
+        setDetail(data);
+      })
+      .catch(() => setLoadError(true));
   }, [bundleId]);
 
+  if (loadError) return <div role="alert" style={{ fontSize: 13, color: textSecondary, fontFamily: "DM Sans,sans-serif", padding: "8px 0" }}>This bundle is no longer available.</div>;
   if (!detail) return <div style={{ fontSize: 13, color: textSecondary, fontFamily: "DM Sans,sans-serif", padding: "8px 0" }}>Loading items...</div>;
+
+  const makeBundleOffer = async () => {
+    if (!user) { onAuthRequired(); return; }
+    setSending(true);
+    try {
+      const res = await fetch(`${API}/bundles/${bundleId}/offer`, {
+        method: 'POST', headers: authHeaders(), body: JSON.stringify({}),
+      });
+      const data = await res.json();
+      if (res.ok) { setOfferSent(true); showToast('Bundle offer sent. Open Offers to chat with the seller.'); }
+      else showToast(data.error || 'Could not send bundle offer');
+    } catch { showToast('Network error — please try again'); }
+    finally { setSending(false); }
+  };
 
   return (
     <div style={{ marginTop: 10, borderTop: `1px solid ${borderColor}`, paddingTop: 10 }}>
@@ -29,14 +52,16 @@ export default function BundleDetail({ bundleId, textSecondary, textPrimary, bor
           </div>
         </div>
       ))}
-      {!offerSent ? (
-        <button onClick={() => { if (!user) { onAuthRequired(); return; } setOfferSent(true); showToast("Bundle offer sent!"); }}
-          style={{ width: "100%", marginTop: 12, background: G.gold, color: G.black, border: "none", borderRadius: 9, padding: "11px", fontSize: 14, fontWeight: 700, cursor: "pointer", fontFamily: "DM Sans,sans-serif" }}>
-          ◈ Buy bundle — {fmt(detail.bundle_price)}
+      {String(detail.seller_id) === String(user?.id) ? (
+        <div style={{ marginTop: 12, color: textSecondary, fontSize: 12, textAlign: 'center', fontFamily: "DM Sans,sans-serif" }}>This is your bundle.</div>
+      ) : !offerSent ? (
+        <button disabled={sending} onClick={makeBundleOffer}
+          style={{ width: "100%", marginTop: 12, background: G.gold, color: G.black, border: "none", borderRadius: 9, padding: "11px", fontSize: 14, fontWeight: 700, cursor: sending ? "not-allowed" : "pointer", opacity: sending ? 0.7 : 1, fontFamily: "DM Sans,sans-serif" }}>
+          {sending ? 'Sending...' : `Offer for bundle — ${fmt(detail.bundle_price)}`}
         </button>
       ) : (
         <div style={{ marginTop: 12, background: "rgba(201,168,76,0.08)", border: "1px solid rgba(201,168,76,0.3)", borderRadius: 9, padding: "12px", textAlign: "center", fontSize: 13, color: G.gold, fontFamily: "DM Sans,sans-serif", fontWeight: 600 }}>
-          Bundle offer sent! The seller will contact you.
+          Bundle offer sent. Open Offers to chat with the seller.
         </div>
       )}
     </div>

@@ -1,7 +1,7 @@
 require('dotenv').config({ path: require('path').join(__dirname, '..', '.env') });
 const db = require('../db');
 
-const ADMIN_EMAIL = 'ronnexronnie@gmail.com';
+const SEED_USER_EMAIL = process.env.SEED_USER_EMAIL;
 const UNSPLASH_API = 'https://api.unsplash.com';
 const ACCESS_KEY = process.env.UNSPLASH_ACCESS_KEY;
 const IMG_PER_PRODUCT = 5;
@@ -275,11 +275,17 @@ async function getPhotosForGroup(groupQuery, productCount) {
 }
 
 async function seed() {
+  if (!SEED_USER_EMAIL) {
+    console.error('Set SEED_USER_EMAIL to an existing account before seeding listings.');
+    await db.end();
+    process.exit(1);
+  }
   const start = Date.now();
 
-  const user = await db.query('SELECT id FROM users WHERE email=$1', [ADMIN_EMAIL]);
+  const user = await db.query('SELECT id FROM users WHERE email=$1', [SEED_USER_EMAIL]);
   if (user.rows.length === 0) {
-    console.error('Admin user not found. Run migration or register first.');
+    console.error('Seed user not found. Register the account first.');
+    await db.end();
     process.exit(1);
   }
   const userId = user.rows[0].id;

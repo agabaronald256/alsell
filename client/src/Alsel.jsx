@@ -36,6 +36,9 @@ export default function Alsel() {
   const [category, setCategory] = useState("all");
   const [sort, setSort] = useState("newest");
   const [condition, setCondition] = useState("All");
+  const [minPrice, setMinPrice] = useState("");
+  const [maxPrice, setMaxPrice] = useState("");
+  const [locationFilter, setLocationFilter] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
   const [activeSearch, setActiveSearch] = useState("");
   const [nearMe, setNearMe] = useState(false);
@@ -74,20 +77,29 @@ export default function Alsel() {
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    const token = params.get("token");
-    const userParam = params.get("user");
-    if (token && userParam) {
-      try {
-        const userData = JSON.parse(decodeURIComponent(userParam));
-        localStorage.setItem("alsel_token", token);
-        localStorage.setItem("alsel_user", JSON.stringify(userData));
-        setUser(userData);
-        showToast(`Welcome, ${userData.username}!`);
-        window.history.replaceState({}, "", "/");
-      } catch (err) {
-        console.error("OAuth redirect error:", err);
-      }
+    const handoff = params.get("handoff");
+    const authError = params.get("auth_error");
+    if (!handoff && !authError) return;
+    window.history.replaceState({}, "", "/");
+    if (authError === "google") {
+      showToast("Google sign-in could not be completed. Please try again.");
+      return;
     }
+    if (!handoff) return;
+    fetch(`${API}/auth/handoff/redeem`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ code: handoff }),
+    })
+      .then(async (res) => {
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "Sign-in handoff failed");
+        localStorage.setItem("alsel_token", data.token);
+        localStorage.setItem("alsel_user", JSON.stringify(data.user));
+        setUser(data.user);
+        showToast(`Welcome, ${data.user.username}!`);
+      })
+      .catch((err) => showToast(err.message || "Could not complete sign-in"));
   }, []);
 
   useEffect(() => {
@@ -97,6 +109,9 @@ export default function Alsel() {
         const params = new URLSearchParams();
         if (category !== "all") params.append("category", category);
         if (condition !== "All") params.append("condition", condition);
+        if (minPrice !== "") params.append("price_min", minPrice);
+        if (maxPrice !== "") params.append("price_max", maxPrice);
+        if (locationFilter.trim()) params.append("location", locationFilter.trim());
         if (activeSearch) params.append("q", activeSearch);
         if (sort) params.append("sort", sort);
         if (nearMe && userCoords) {
@@ -122,11 +137,11 @@ export default function Alsel() {
       }
     };
     fetchListings();
-  }, [category, condition, activeSearch, sort, nearMe, userCoords, page]);
+  }, [category, condition, minPrice, maxPrice, locationFilter, activeSearch, sort, nearMe, userCoords, page]);
 
   useEffect(() => {
     setPage(1);
-  }, [category, condition, activeSearch, sort, nearMe, userCoords]);
+  }, [category, condition, minPrice, maxPrice, locationFilter, activeSearch, sort, nearMe, userCoords]);
 
   useEffect(() => {
     if (!user) return;
@@ -159,10 +174,10 @@ export default function Alsel() {
     const prevFavs = favs;
     setFavs((prev) => (isFaved ? prev.filter((f) => f !== id) : [...prev, id]));
     try {
-      if (isFaved)
-        await fetch(`${API}/favourites/${id}`, { method: "DELETE", headers: authHeaders() });
-      else
-        await fetch(`${API}/favourites`, { method: "POST", headers: authHeaders(), body: JSON.stringify({ listing_id: id }) });
+      const res = isFaved
+        ? await fetch(`${API}/favourites/${id}`, { method: "DELETE", headers: authHeaders() })
+        : await fetch(`${API}/favourites`, { method: "POST", headers: authHeaders(), body: JSON.stringify({ listing_id: id }) });
+      if (!res.ok) throw new Error('Could not update favourites');
     } catch (err) { setFavs(prevFavs); console.error(err); }
   };
 
@@ -181,11 +196,14 @@ export default function Alsel() {
     showToast("Signed out");
   };
 
-  const handleDashboard = () => {
-    const token = localStorage.getItem('alsel_token');
-    const userData = localStorage.getItem('alsel_user');
-    if (!token || !userData) { showToast('Please sign in'); return; }
-    window.location.href = `${DASHBOARD_URL}/auth?token=${token}&user=${encodeURIComponent(userData)}`;
+  const handleDashboard = async () => {
+    if (!localStorage.getItem('alsel_token')) { showToast('Please sign in'); return; }
+    try {
+      const res = await fetch(`${API}/auth/handoff`, { method: 'POST', headers: authHeaders() });
+      const data = await res.json();
+      if (!res.ok) { showToast(data.error || 'Could not open dashboard'); return; }
+      window.location.href = `${DASHBOARD_URL}/auth?code=${encodeURIComponent(data.code)}`;
+    } catch { showToast('Network error — please try again'); }
   };
 
   const handlePost = async (form, sellMode, auctionForm) => {
@@ -202,8 +220,10 @@ export default function Alsel() {
         const newListing = sellMode === "auction" ? data.listing : data;
         setListings(prev => [newListing, ...prev]);
         showToast(sellMode === "auction" ? "Auction started!" : "Listing posted!");
+        return true;
       } else showToast(data.error || "Failed to post");
     } catch { showToast("Network error"); }
+    return false;
   };
 
   const handleOpenListing = (listing) => {
@@ -336,6 +356,8 @@ export default function Alsel() {
       <CategoryStrip active={category} setActive={(c) => { setCategory(c); setActiveSearch(""); setSearchQuery(""); }} darkMode={darkMode} />
       <FilterBar
         sort={sort} setSort={setSort} condition={condition} setCondition={setCondition}
+        minPrice={minPrice} setMinPrice={setMinPrice} maxPrice={maxPrice} setMaxPrice={setMaxPrice}
+        locationFilter={locationFilter} setLocationFilter={setLocationFilter}
         darkMode={darkMode} count={totalCount}
         nearMe={nearMe}
         onNearMe={(lat, lng) => { setUserCoords({ lat, lng }); setNearMe(true); setActiveSearch(""); setSearchQuery(""); }}

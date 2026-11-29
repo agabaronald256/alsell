@@ -9,25 +9,18 @@ export default function AuthBridge() {
   const { login, setStatus } = useAuthStore();
 
   useEffect(() => {
-    const token = params.get('token');
-    const userParam = params.get('user');
+    const code = params.get('code');
 
-    if (!token || !userParam) {
+    if (!code) {
       navigate('/login', { replace: true });
       return;
     }
-
-    try {
-      const user = JSON.parse(decodeURIComponent(userParam));
-      login(user, token);
-      window.history.replaceState({}, '', '/auth');
-    } catch {
-      navigate('/login', { replace: true });
-      return;
-    }
+    window.history.replaceState({}, '', '/auth');
 
     (async () => {
       try {
+        const { user, token } = await api.post('/auth/handoff/redeem', { code });
+        login(user, token);
         const status = await api.get('/user/status');
         setStatus(status);
 
@@ -39,11 +32,8 @@ export default function AuthBridge() {
           navigate('/buyer', { replace: true });
         }
       } catch {
-        if (ADMIN_ROLES.includes(useAuthStore.getState().user?.role)) {
-          navigate('/admin/overview', { replace: true });
-        } else {
-          navigate('/seller', { replace: true });
-        }
+        useAuthStore.getState().logout();
+        navigate('/login', { replace: true });
       }
     })();
   }, []); // eslint-disable-line react-hooks/exhaustive-deps

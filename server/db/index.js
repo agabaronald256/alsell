@@ -17,7 +17,7 @@ const pool = new Pool(
       }
 );
 
-pool.connect()
+pool.query('SELECT 1')
   .then(() => console.log('PostgreSQL connected'))
   .catch(err => console.error('DB connection error:', err.message));
 

@@ -3,6 +3,60 @@ const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const crypto = require('crypto');
 const db = require('../db');
+const auth = require('../middleware/auth');
+const { createAuthHandoff } = require('../services/authHandoff');
+
+router.post('/handoff', auth, async (req, res) => {
+  try {
+    const code = await createAuthHandoff(req.user.id);
+    res.status(201).json({ code });
+  } catch (err) {
+    res.status(500).json({ error: 'Unable to create dashboard sign-in handoff' });
+  }
+});
+
+router.post('/handoff/redeem', async (req, res) => {
+  const code = req.body?.code;
+  if (typeof code !== 'string' || code.length < 40 || code.length > 64)
+    return res.status(400).json({ error: 'Invalid sign-in handoff' });
+  const codeHash = crypto.createHash('sha256').update(code).digest('hex');
+  const client = await db.connect();
+  try {
+    await client.query('BEGIN');
+    const handoff = await client.query(
+      `SELECT h.user_id FROM auth_handoffs h
+       WHERE h.code_hash=$1 AND h.consumed_at IS NULL AND h.expires_at > NOW()
+       FOR UPDATE`,
+      [codeHash]
+    );
+    if (!handoff.rows.length) {
+      await client.query('ROLLBACK');
+      return res.status(400).json({ error: 'Sign-in handoff expired or already used' });
+    }
+    const userResult = await client.query(
+      'SELECT id, email, username, role, two_fa_enabled, trust_score FROM users WHERE id=$1',
+      [handoff.rows[0].user_id]
+    );
+    if (!userResult.rows.length || userResult.rows[0].role === 'banned') {
+      await client.query('ROLLBACK');
+      return res.status(403).json({ error: 'Account unavailable' });
+    }
+    await client.query('UPDATE auth_handoffs SET consumed_at=NOW() WHERE code_hash=$1', [codeHash]);
+    await client.query('COMMIT');
+    const user = userResult.rows[0];
+    const token = jwt.sign(
+      { id: user.id, email: user.email, role: user.role },
+      process.env.JWT_SECRET,
+      { expiresIn: process.env.JWT_EXPIRES_IN }
+    );
+    res.json({ user, token });
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
+    res.status(500).json({ error: 'Unable to complete dashboard sign-in' });
+  } finally {
+    client.release();
+  }
+});
 
 const generateFingerprint = (req) => {
   const ua = req.headers['user-agent'] || '';
@@ -12,15 +66,19 @@ const generateFingerprint = (req) => {
 
 router.post('/register', async (req, res) => {
   const { email, username, password } = req.body;
-  if (!email || !username || !password)
-    return res.status(400).json({ error: 'All fields required' });
+  if (typeof email !== 'string' || typeof username !== 'string' || typeof password !== 'string' ||
+      !email.trim() || !username.trim() || password.length < 8 || password.length > 128 ||
+      email.length > 254 || username.trim().length < 2 || username.trim().length > 40)
+    return res.status(400).json({ error: 'Enter a valid email, a username from 2 to 40 characters, and a password from 8 to 128 characters' });
+  const normalizedEmail = email.trim().toLowerCase();
+  const normalizedUsername = username.trim();
   try {
-    const exists = await db.query('SELECT id FROM users WHERE email=$1', [email]);
+    const exists = await db.query('SELECT id FROM users WHERE lower(email)=lower($1)', [normalizedEmail]);
     if (exists.rows.length) return res.status(400).json({ error: 'Email already registered' });
     const hash = await bcrypt.hash(password, 12);
     const result = await db.query(
       'INSERT INTO users (email, username, password_hash) VALUES ($1,$2,$3) RETURNING id, email, username, role',
-      [email, username, hash]
+      [normalizedEmail, normalizedUsername, hash]
     );
     const user = result.rows[0];
     const token = jwt.sign(
@@ -30,6 +88,7 @@ router.post('/register', async (req, res) => {
     );
     res.status(201).json({ user, token });
   } catch (err) {
+    if (err.code === '23505') return res.status(400).json({ error: 'Email already registered' });
     res.status(500).json({ error: err.message });
   }
 });
@@ -161,6 +220,7 @@ router.post('/login/2fa', async (req, res) => {
     const user = await db.query('SELECT * FROM users WHERE id=$1', [user_id]);
     if (!user.rows.length) return res.status(404).json({ error: 'User not found' });
     const u = user.rows[0];
+    if (u.role === 'banned') return res.status(403).json({ error: 'Account suspended', reason: u.ban_reason, until: u.banned_until });
 
     await db.query(`
       INSERT INTO device_fingerprints (user_id, fingerprint, user_agent, ip_address, last_seen, trusted)

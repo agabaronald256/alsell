@@ -1,348 +1,92 @@
-# Alsel
+# AlSell
 
-> A modern peer-to-peer classifieds and buy-and-sell marketplace platform.
+AlSell is a Uganda-first peer-to-peer marketplace. Buyers browse local listings, make offers, chat with sellers, and coordinate payment and handover directly. Sellers manage listings, offers, bundles, auctions, and their shop activity.
 
----
+## Current capabilities
 
-## Table of Contents
+- Browse listings by category; search by text; filter by condition, price, town or district, and nearby distance.
+- Create, edit, pause, sell, or remove fixed-price listings with up to 10 photos.
+- Make offers, negotiate with seller counters, and chat in an offer thread.
+- Create discounted bundles and make one offer for the whole bundle.
+- Run time-limited auctions with bids, reserve prices, and winner notifications.
+- Save listings, receive in-app offer and price-drop notifications, report listings, and review sellers after a deal is marked sold.
+- Use buyer, seller, and admin dashboards for activity and moderation.
+- Upload listing photos through Cloudinary. Listing description and price suggestions use the optional Anthropic API.
 
-- [Overview](#overview)
-- [Features](#features)
-- [Tech Stack](#tech-stack)
-- [Architecture](#architecture)
-- [Database Schema](#database-schema)
-- [Getting Started](#getting-started)
-- [Environment Variables](#environment-variables)
-- [API Reference](#api-reference)
-- [Project Structure](#project-structure)
-- [Roadmap](#roadmap)
-- [Contributing](#contributing)
-- [License](#license)
-
----
-
-## Overview
-
-Alsel is a full-stack marketplace web application that allows users to buy and sell items locally. Sellers can post listings with photos, set prices, and negotiate with buyers through built-in chat and offer flows. Buyers can search, filter, favourite items, and make offers — all in one place.
-
----
-
-## Features
-
-### For buyers
-- Browse listings by category (Electronics, Fashion, Cars, Property, and more)
-- Full-text search with filters for price, condition, and location
-- "Near me" radius search powered by PostGIS
-- Save favourites and receive alerts on price drops
-- Make offers and negotiate directly with sellers via in-app chat
-- Push and email notifications for offer updates
-
-### For sellers
-- Post listings in minutes with photo uploads, description, category, and price
-- Manage listing status (active, reserved, sold)
-- Accept, decline, or counter offers
-- Seller profile with ratings and review history
-
-### Platform
-- JWT-based authentication with Google/Facebook OAuth support
-- Real-time chat powered by WebSockets
-- Mobile-responsive React frontend
-- Secure image uploads via S3 presigned URLs
-
----
-
-## Tech Stack
-
-| Layer | Technology |
-|---|---|
-| Frontend | React 18, Tailwind CSS |
-| API | Node.js, Express.js |
-| Database | PostgreSQL (with PostGIS) |
-| Cache / Sessions | Redis |
-| Real-time | Socket.io |
-| Search | Elasticsearch |
-| File storage | AWS S3 |
-| Auth | JWT, OAuth 2.0 (Google, Facebook) |
-| Email | SendGrid |
-| Push notifications | Firebase Cloud Messaging (FCM) |
-
----
+Payment, escrow, and delivery are not processed inside AlSell. After accepting an offer or winning an auction, the buyer and seller arrange payment and pickup or delivery directly. The seller marks the listing sold after completing the handover.
 
 ## Architecture
 
-```
-Client (React SPA)
-        │
-        ▼
-API Gateway (Express)
-  ├── Rate limiting
-  ├── JWT authentication
-  └── Request routing
-        │
-        ├──────────────────────────────────┐
-        ▼                                  ▼
-  Core Services                     WebSocket Server
-  ├── Listings Service               └── Chat rooms
-  ├── Users Service                  └── Offer threads
-  ├── Offers Service
-  └── Chat Service
-        │
-        ├─────────────────────────────┐
-        ▼                             ▼
-  PostgreSQL                        Redis
-  (primary data store)              (sessions, cache, pub/sub)
-        │
-        ▼
-  Elasticsearch           AWS S3
-  (listing search)        (images)
-```
+- `client/`: React and Vite marketplace web app.
+- `dashboard/`: React and Vite buyer, seller, and admin dashboard; runs on port 5174 in development.
+- `server/`: Express API and Socket.IO server in one Node.js process.
+- `server/db/`: PostgreSQL schema and optional listing seed script.
+- `server/routes/`: API route modules for listings, offers, chat, bundles, auctions, trust, and moderation.
 
----
+PostgreSQL is the source of truth. Search and nearby distance filtering run in SQL. Images are stored through Cloudinary. Socket.IO uses the same API server and authenticated offer participants.
 
-## Database Schema
+## Local setup
 
-### Core tables
+Requirements: Node.js, npm, PostgreSQL, and Cloudinary credentials for photo uploads.
 
-**users** — `id`, `email`, `username`, `avatar_url`, `location`, `created_at`
+1. Create a PostgreSQL database named `alsell`.
+2. Copy the environment examples:
 
-**listings** — `id`, `user_id` (FK), `category_id` (FK), `title`, `description`, `price_cents`, `condition`, `status`, `geo_location`, `created_at`
+   ```powershell
+   Copy-Item server/.env.example server/.env
+   Copy-Item client/.env.example client/.env
+   Copy-Item dashboard/.env.example dashboard/.env
+   ```
 
-**categories** — `id`, `name`, `slug`, `icon`
+3. Set database credentials and a unique, long `JWT_SECRET` in `server/.env`. Set Google OAuth and Cloudinary values if those features are needed.
+4. Install dependencies and create the schema:
 
-**listing_images** — `id`, `listing_id` (FK), `url`, `sort_order`
+   ```powershell
+   cd server
+   npm ci
+   npm run db:migrate
+   ```
 
-**offers** — `id`, `listing_id` (FK), `buyer_id` (FK), `amount_cents`, `status`, `created_at`
+5. In separate terminals, install and start the web apps:
 
-**messages** — `id`, `offer_id` (FK), `sender_id` (FK), `body`, `sent_at`
+   ```powershell
+   cd client
+   npm ci
+   npm run dev
+   ```
 
-> Prices are stored as integers in cents to avoid floating-point rounding issues. Locations use PostGIS `point` type for efficient radius queries.
+   ```powershell
+   cd dashboard
+   npm ci
+   npm run dev
+   ```
 
----
+   The marketplace runs at `http://localhost:5173`, the dashboard at `http://localhost:5174`, and the API at `http://localhost:3000`.
 
-## Getting Started
+6. Create an account in the marketplace. To grant that account admin access, run this once from `server/`:
 
-### Prerequisites
+   ```powershell
+   npm run admin:promote -- your-email@example.com
+   ```
 
-- Node.js v20+
-- PostgreSQL 15+ with PostGIS extension
-- Redis 7+
-- An AWS S3 bucket
-- Elasticsearch 8+
+Optional sample listings require an existing account, `SEED_USER_EMAIL`, and an Unsplash access key in `server/.env`. Run the seed script with `node db/seed.js` from `server/`.
 
-### 1. Clone the repository
+## Environment variables
 
-```bash
-git clone https://github.com/your-org/alsel.git
-cd alsel
-```
+See [server/.env.example](server/.env.example), [client/.env.example](client/.env.example), and [dashboard/.env.example](dashboard/.env.example). The API accepts either `DATABASE_URL` or the individual `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, and `DB_PASSWORD` values.
 
-### 2. Install dependencies
+The marketplace client uses `VITE_API_URL`, `VITE_SOCKET_URL`, and `VITE_DASHBOARD_URL`. The dashboard uses `VITE_API_URL`.
 
-```bash
-# Backend
-cd server
-npm install
+## Build commands
 
-# Frontend
-cd ../client
-npm install
-```
-
-### 3. Set up the database
-
-```bash
-# Create the database and run migrations
-cd server
-npm run db:create
-npm run db:migrate
-npm run db:seed   # optional: load sample listings
-```
-
-### 4. Configure environment variables
-
-Copy the example env files and fill in your values:
-
-```bash
-cp server/.env.example server/.env
-cp client/.env.example client/.env
-```
-
-See [Environment Variables](#environment-variables) below for details.
-
-### 5. Start the development servers
-
-```bash
-# In one terminal — backend
-cd server
-npm run dev
-
-# In another terminal — frontend
+```powershell
 cd client
-npm run dev
+npm run build
 ```
 
-The app will be available at `http://localhost:5173` and the API at `http://localhost:3000`.
-
----
-
-## Environment Variables
-
-### Server (`server/.env`)
-
-```env
-# App
-NODE_ENV=development
-PORT=3000
-
-# Database
-DATABASE_URL=postgresql://user:password@localhost:5432/alsel
-
-# Redis
-REDIS_URL=redis://localhost:6379
-
-# JWT
-JWT_SECRET=your-secret-here
-JWT_EXPIRES_IN=7d
-
-# AWS S3
-AWS_REGION=ap-southeast-1
-AWS_ACCESS_KEY_ID=your-key
-AWS_SECRET_ACCESS_KEY=your-secret
-S3_BUCKET_NAME=alsel-images
-
-# Elasticsearch
-ELASTICSEARCH_URL=http://localhost:9200
-
-# OAuth
-GOOGLE_CLIENT_ID=your-google-client-id
-GOOGLE_CLIENT_SECRET=your-google-client-secret
-FACEBOOK_APP_ID=your-facebook-app-id
-FACEBOOK_APP_SECRET=your-facebook-app-secret
-
-# Email
-SENDGRID_API_KEY=your-sendgrid-key
-FROM_EMAIL=noreply@alsel.com
-
-# Push notifications
-FCM_SERVER_KEY=your-fcm-key
+```powershell
+cd dashboard
+npm run build
 ```
 
-### Client (`client/.env`)
-
-```env
-VITE_API_URL=http://localhost:3000
-VITE_WS_URL=ws://localhost:3000
-VITE_GOOGLE_CLIENT_ID=your-google-client-id
-```
-
----
-
-## API Reference
-
-### Authentication
-
-| Method | Endpoint | Description |
-|---|---|---|
-| POST | `/api/auth/register` | Register with email and password |
-| POST | `/api/auth/login` | Login, returns JWT |
-| GET | `/api/auth/google` | Initiate Google OAuth |
-| GET | `/api/auth/facebook` | Initiate Facebook OAuth |
-| POST | `/api/auth/refresh` | Refresh access token |
-
-### Listings
-
-| Method | Endpoint | Description |
-|---|---|---|
-| GET | `/api/listings` | Get listings (supports filters) |
-| GET | `/api/listings/:id` | Get a single listing |
-| POST | `/api/listings` | Create a listing (auth required) |
-| PATCH | `/api/listings/:id` | Update a listing (owner only) |
-| DELETE | `/api/listings/:id` | Delete a listing (owner only) |
-| GET | `/api/listings/search?q=` | Full-text search |
-
-### Offers
-
-| Method | Endpoint | Description |
-|---|---|---|
-| POST | `/api/offers` | Make an offer on a listing |
-| GET | `/api/offers/:id` | Get offer details |
-| PATCH | `/api/offers/:id/accept` | Accept an offer |
-| PATCH | `/api/offers/:id/decline` | Decline an offer |
-| PATCH | `/api/offers/:id/counter` | Counter an offer |
-
-### Users
-
-| Method | Endpoint | Description |
-|---|---|---|
-| GET | `/api/users/:id` | Get public profile |
-| PATCH | `/api/users/me` | Update your profile |
-| GET | `/api/users/me/listings` | Your listings |
-| GET | `/api/users/me/favourites` | Your saved listings |
-
-### Images
-
-| Method | Endpoint | Description |
-|---|---|---|
-| POST | `/api/images/presign` | Get a presigned S3 upload URL |
-
----
-
-## Project Structure
-
-```
-alsel/
-├── client/                   # React frontend
-│   ├── src/
-│   │   ├── components/       # Shared UI components
-│   │   ├── pages/            # Route-level pages
-│   │   ├── hooks/            # Custom React hooks
-│   │   ├── store/            # Global state
-│   │   └── utils/            # Helpers
-│   └── package.json
-│
-├── server/                   # Express backend
-│   ├── src/
-│   │   ├── routes/           # API route handlers
-│   │   ├── services/         # Business logic
-│   │   ├── models/           # Database models
-│   │   ├── middleware/       # Auth, rate limiting, etc.
-│   │   ├── sockets/          # WebSocket event handlers
-│   │   └── utils/            # Helpers
-│   ├── migrations/           # Database migrations
-│   ├── seeds/                # Sample data
-│   └── package.json
-│
-└── README.md
-```
-
----
-
-## Roadmap
-
-- [ ] Mobile apps (React Native)
-- [ ] In-app payment escrow
-- [ ] Verified seller badges
-- [ ] AI-assisted listing description generation
-- [ ] Delivery / courier integration
-- [ ] Bulk listing import (for dealers)
-- [ ] Admin dashboard with moderation tools
-
----
-
-## Contributing
-
-Pull requests are welcome. For major changes, please open an issue first to discuss what you'd like to change.
-
-1. Fork the repo
-2. Create your feature branch: `git checkout -b feature/my-feature`
-3. Commit your changes: `git commit -m 'add my feature'`
-4. Push to the branch: `git push origin feature/my-feature`
-5. Open a pull request
-
-Please make sure tests pass before submitting: `npm run test`
-
----
-
-## License
-
-MIT © Alsel
+Run `npm start` from `server/` to start the API in production.

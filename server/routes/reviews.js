@@ -2,6 +2,45 @@ const router = require('express').Router();
 const db = require('../db');
 const auth = require('../middleware/auth');
 
+// A review is available only after the seller marks a completed deal as sold.
+router.get('/eligibility/:listing_id', auth, async (req, res) => {
+  const listingId = Number(req.params.listing_id);
+  if (!Number.isInteger(listingId) || listingId < 1)
+    return res.status(400).json({ error: 'Invalid listing id' });
+  try {
+    const result = await db.query(
+      `SELECT l.user_id AS seller_id,
+        (EXISTS (
+          SELECT 1 FROM offers o
+          WHERE o.listing_id=l.id AND o.buyer_id=$2 AND o.status='accepted'
+            AND (o.bundle_id IS NULL OR NOT EXISTS (
+              SELECT 1 FROM bundle_items bi JOIN listings item ON item.id=bi.listing_id
+              WHERE bi.bundle_id=o.bundle_id AND item.status <> 'sold'
+            ))
+        ) OR EXISTS (
+          SELECT 1 FROM auctions a
+          WHERE a.listing_id=l.id AND a.winner_id=$2 AND a.status='ended'
+        )) AS has_completed_deal,
+        l.status='sold' AS seller_confirmed_sold,
+        EXISTS (
+          SELECT 1 FROM reviews r
+          WHERE r.listing_id=l.id AND r.reviewer_id=$2
+        ) AS already_reviewed
+       FROM listings l WHERE l.id=$1`,
+      [listingId, req.user.id]
+    );
+    if (!result.rows.length) return res.status(404).json({ error: 'Listing not found' });
+    const listing = result.rows[0];
+    res.json({
+      eligible: String(listing.seller_id) !== String(req.user.id) && listing.has_completed_deal &&
+        listing.seller_confirmed_sold && !listing.already_reviewed,
+      already_reviewed: listing.already_reviewed,
+    });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 // Get reviews for a seller
 router.get('/seller/:seller_id', async (req, res) => {
   try {
@@ -21,16 +60,42 @@ router.get('/seller/:seller_id', async (req, res) => {
 
 // Leave a review
 router.post('/', auth, async (req, res) => {
-  const { seller_id, listing_id, rating, comment } = req.body;
-  if (!seller_id || !rating)
-    return res.status(400).json({ error: 'seller_id and rating required' });
-  if (seller_id === req.user.id)
-    return res.status(400).json({ error: 'Cannot review yourself' });
+  const { listing_id, rating, comment } = req.body;
+  const listingId = Number(listing_id);
+  const numericRating = Number(rating);
+  if (!Number.isInteger(listingId) || listingId < 1 || !Number.isInteger(numericRating) || numericRating < 1 || numericRating > 5)
+    return res.status(400).json({ error: 'A listing and a rating from 1 to 5 are required' });
+  if (comment !== undefined && (typeof comment !== 'string' || comment.length > 1000))
+    return res.status(400).json({ error: 'Review comments must be 1000 characters or fewer' });
   try {
+    const eligibility = await db.query(
+      `SELECT l.user_id AS seller_id,
+        (EXISTS (
+          SELECT 1 FROM offers o
+          WHERE o.listing_id=l.id AND o.buyer_id=$2 AND o.status='accepted'
+            AND (o.bundle_id IS NULL OR NOT EXISTS (
+              SELECT 1 FROM bundle_items bi JOIN listings item ON item.id=bi.listing_id
+              WHERE bi.bundle_id=o.bundle_id AND item.status <> 'sold'
+            ))
+        ) OR EXISTS (
+          SELECT 1 FROM auctions a
+          WHERE a.listing_id=l.id AND a.winner_id=$2 AND a.status='ended'
+        )) AS has_completed_deal,
+        l.status='sold' AS seller_confirmed_sold
+       FROM listings l WHERE l.id=$1`,
+      [listingId, req.user.id]
+    );
+    if (!eligibility.rows.length) return res.status(404).json({ error: 'Listing not found' });
+    const sellerId = eligibility.rows[0].seller_id;
+    if (String(sellerId) === String(req.user.id))
+      return res.status(400).json({ error: 'Cannot review yourself' });
+    if (!eligibility.rows[0].has_completed_deal || !eligibility.rows[0].seller_confirmed_sold)
+      return res.status(403).json({ error: 'You can review after the seller confirms the completed deal by marking the item sold' });
+
     const result = await db.query(
       `INSERT INTO reviews (reviewer_id, seller_id, listing_id, rating, comment)
        VALUES ($1,$2,$3,$4,$5) RETURNING *`,
-      [req.user.id, seller_id, listing_id, rating, comment]
+      [req.user.id, sellerId, listingId, numericRating, comment?.trim() || null]
     );
 
     // Update seller average rating
@@ -39,13 +104,13 @@ router.post('/', auth, async (req, res) => {
         rating_avg = (SELECT AVG(rating) FROM reviews WHERE seller_id=$1),
         rating_count = (SELECT COUNT(*) FROM reviews WHERE seller_id=$1)
        WHERE id=$1`,
-      [seller_id]
+      [sellerId]
     );
 
     // Notify seller
     await db.query(
       `INSERT INTO notifications (user_id, type, message) VALUES ($1, 'new_review', $2)`,
-      [seller_id, `You received a ${rating}-star review!`]
+      [sellerId, `You received a ${numericRating}-star review!`]
     );
 
     res.status(201).json(result.rows[0]);

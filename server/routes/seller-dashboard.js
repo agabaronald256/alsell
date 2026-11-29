@@ -117,11 +117,13 @@ router.get('/offers', auth, async (req, res) => {
     );
     params.push(limit, offset);
     const result = await db.query(`
-      SELECT o.*, l.title as listing_title, l.price as listing_price,
+      SELECT o.*, COALESCE(b.title,l.title) as listing_title,
+        COALESCE(b.bundle_price,l.price) as listing_price, b.id as bundle_id,
         l.photos as listing_photos, l.category,
         u.username as buyer_name, u.rating_avg as buyer_rating
       FROM offers o
       LEFT JOIN listings l ON o.listing_id=l.id
+      LEFT JOIN bundles b ON b.id=o.bundle_id
       LEFT JOIN users u ON o.buyer_id=u.id
       WHERE ${where.join(' AND ')}
       ORDER BY o.created_at DESC

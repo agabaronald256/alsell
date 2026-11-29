@@ -58,11 +58,13 @@ router.get('/offers', auth, async (req, res) => {
     );
     params.push(limit, offset);
     const result = await db.query(`
-      SELECT o.*, l.title as listing_title, l.price as listing_price,
+      SELECT o.*, COALESCE(b.title,l.title) as listing_title,
+        COALESCE(b.bundle_price,l.price) as listing_price, b.id as bundle_id,
         l.photos as listing_photos, l.category, l.location,
         u.username as seller_name, u.rating_avg as seller_rating, u.is_verified as seller_verified
       FROM offers o
       LEFT JOIN listings l ON o.listing_id=l.id
+      LEFT JOIN bundles b ON b.id=o.bundle_id
       LEFT JOIN users u ON l.user_id=u.id
       WHERE ${where.join(' AND ')}
       ORDER BY o.created_at DESC
@@ -142,18 +144,51 @@ router.get('/favourites', auth, async (req, res) => {
   }
 });
 
-// Purchase history (accepted offers)
+// Completed offline purchases from accepted offers and won auctions.
 router.get('/purchases', auth, async (req, res) => {
   try {
     const result = await db.query(`
-      SELECT o.*, l.title as listing_title, l.price as listing_price,
-        l.photos as listing_photos, l.category, l.location,
-        u.username as seller_name
+      SELECT o.id, o.listing_id, o.amount, o.created_at, o.updated_at,
+        COALESCE(bundle.title,l.title) AS listing_title,
+        COALESCE(bundle.bundle_price,l.price) AS listing_price,
+        l.photos AS listing_photos, l.category, l.location,
+        u.username AS seller_name,
+        EXISTS (SELECT 1 FROM reviews r WHERE r.reviewer_id=$1 AND r.listing_id=o.listing_id) AS reviewed,
+        CASE WHEN o.bundle_id IS NOT NULL THEN 'bundle'
+          WHEN EXISTS (SELECT 1 FROM auctions a WHERE a.listing_id=o.listing_id AND a.winner_id=o.buyer_id AND a.status='ended') THEN 'auction'
+          ELSE 'offer' END AS purchase_type
       FROM offers o
-      LEFT JOIN listings l ON o.listing_id=l.id
-      LEFT JOIN users u ON l.user_id=u.id
-      WHERE o.buyer_id=$1 AND o.status='accepted'
-      ORDER BY o.updated_at DESC
+      JOIN listings l ON o.listing_id=l.id
+      JOIN users u ON l.user_id=u.id
+      LEFT JOIN bundles bundle ON bundle.id=o.bundle_id
+      WHERE o.buyer_id=$1 AND o.status='accepted' AND (
+        (o.bundle_id IS NULL AND l.status='sold') OR
+        (o.bundle_id IS NOT NULL AND NOT EXISTS (
+          SELECT 1 FROM bundle_items bi JOIN listings item ON item.id=bi.listing_id
+          WHERE bi.bundle_id=o.bundle_id AND item.status <> 'sold'
+        ))
+      )
+
+      UNION ALL
+
+      SELECT b.id, l.id AS listing_id, b.amount, b.created_at,
+        b.created_at AS updated_at, l.title AS listing_title,
+        l.price AS listing_price, l.photos AS listing_photos, l.category,
+        l.location, u.username AS seller_name,
+        EXISTS (SELECT 1 FROM reviews r WHERE r.reviewer_id=$1 AND r.listing_id=l.id) AS reviewed,
+        'auction' AS purchase_type
+      FROM auctions a
+      JOIN listings l ON l.id=a.listing_id
+      JOIN users u ON u.id=l.user_id
+      JOIN bids b ON b.auction_id=a.id AND b.bidder_id=a.winner_id
+        AND b.amount=(SELECT MAX(top.amount) FROM bids top WHERE top.auction_id=a.id)
+      WHERE a.winner_id=$1 AND a.status='ended' AND l.status='sold'
+        AND NOT EXISTS (
+          SELECT 1 FROM offers o WHERE o.listing_id=l.id AND o.buyer_id=$1
+            AND o.bundle_id IS NULL AND o.status='accepted'
+        )
+
+      ORDER BY updated_at DESC
     `, [req.user.id]);
     res.json(result.rows);
   } catch (err) {

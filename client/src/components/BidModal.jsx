@@ -9,6 +9,8 @@ export default function BidModal({ listing, auction, darkMode, onClose, user, on
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [timeLeft, setTimeLeft] = useState("");
+  const auctionClosed = auction.status !== 'active' || new Date(auction.ends_at) <= new Date();
+  const isSeller = String(listing.user_id) === String(user?.id);
   const bg = darkMode ? G.surface : "#fff";
   const textPrimary = darkMode ? "#fff" : G.ink;
   const textSecondary = darkMode ? "rgba(255,255,255,0.5)" : G.ink2;
@@ -29,6 +31,10 @@ export default function BidModal({ listing, auction, darkMode, onClose, user, on
     const t = setInterval(calc, 1000);
     return () => clearInterval(t);
   }, [auction.id, auction.ends_at]);
+
+  useEffect(() => {
+    setAmount(Number(auction.current_price) + 50000);
+  }, [auction.current_price]);
 
   const placeBid = async () => {
     setError(""); setSubmitting(true);
@@ -74,11 +80,13 @@ export default function BidModal({ listing, auction, darkMode, onClose, user, on
             <div style={{ display: "flex", gap: 8 }}>
               <input type="number" value={amount} onChange={e => setAmount(Number(e.target.value))}
                 style={{ flex: 1, background: darkMode?G.surface2:G.cream, border: `1px solid ${borderColor}`, borderRadius: 9, padding: "11px 14px", fontSize: 15, color: textPrimary, fontFamily: "DM Sans,sans-serif", outline: "none", fontWeight: 600 }} />
-              <button onClick={placeBid} disabled={submitting}
-                style={{ background: G.gold, color: G.black, border: "none", borderRadius: 9, padding: "0 22px", fontSize: 14, fontWeight: 700, cursor: submitting?"not-allowed":"pointer", fontFamily: "DM Sans,sans-serif", opacity: submitting?0.7:1 }}>
+              <button onClick={placeBid} disabled={submitting || auctionClosed || isSeller || Number(amount) <= Number(auction.current_price)}
+                style={{ background: G.gold, color: G.black, border: "none", borderRadius: 9, padding: "0 22px", fontSize: 14, fontWeight: 700, cursor: submitting || auctionClosed || isSeller ? "not-allowed" : "pointer", fontFamily: "DM Sans,sans-serif", opacity: submitting || auctionClosed || isSeller ? 0.7 : 1 }}>
                 {submitting ? "..." : "Bid"}
               </button>
             </div>
+            {auctionClosed && <div style={{ marginTop: 8, fontSize: 12, color: textSecondary, fontFamily: "DM Sans,sans-serif" }}>This auction is closed.</div>}
+            {isSeller && !auctionClosed && <div style={{ marginTop: 8, fontSize: 12, color: textSecondary, fontFamily: "DM Sans,sans-serif" }}>You cannot bid on your own auction.</div>}
             <div style={{ display: "flex", gap: 6, marginTop: 8 }}>
               {[50000, 100000, 200000].map(inc => (
                 <button key={inc} onClick={() => setAmount(Number(auction.current_price) + inc)}
