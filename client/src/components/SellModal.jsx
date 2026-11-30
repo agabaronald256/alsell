@@ -295,14 +295,17 @@ export default function SellModal({ darkMode, onClose, onPost, showToast }) {
                           body: fd,
                         });
                         const data = await res.json();
+                        if (!res.ok) throw new Error(data.error || 'Photo upload failed');
                         if (data.urls) uploaded.push(...data.urls);
                       } catch (err) {
                         console.error('Upload error:', err);
+                        showToast(err.message || 'Photo upload failed');
                       }
                     }
 
                     if (uploaded.length > 0) {
                       setForm(f => ({ ...f, photos: [...(f.photos || []), ...uploaded].slice(0, 10) }));
+                      showToast(`${uploaded.length} photo${uploaded.length === 1 ? '' : 's'} added`);
                     }
                     e.target.value = '';
                   }}

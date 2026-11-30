@@ -75,10 +75,14 @@ export default function EditListingModal({ listing, darkMode, onClose, onSaved, 
                   try {
                     const res = await fetch(`${API}/images`, { method: 'POST', headers: { Authorization: `Bearer ${localStorage.getItem('alsel_token')}` }, body: fd });
                     const data = await res.json();
+                    if (!res.ok) throw new Error(data.error || 'Photo upload failed');
                     if (data.urls) uploaded.push(...data.urls);
-                  } catch (err) { console.error(err); }
+                  } catch (err) { console.error(err); showToast(err.message || 'Photo upload failed'); }
                 }
-                if (uploaded.length) setForm(f => ({ ...f, photos: [...f.photos, ...uploaded].slice(0, 10) }));
+                if (uploaded.length) {
+                  setForm(f => ({ ...f, photos: [...f.photos, ...uploaded].slice(0, 10) }));
+                  showToast(`${uploaded.length} photo${uploaded.length === 1 ? '' : 's'} added`);
+                }
                 e.target.value = '';
               }}
             />

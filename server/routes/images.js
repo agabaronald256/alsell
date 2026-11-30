@@ -1,15 +1,26 @@
 const router = require('express').Router();
 const multer = require('multer');
 const cloudinary = require('cloudinary').v2;
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
 const auth = require('../middleware/auth');
 
-cloudinary.config({
-  cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
-  api_key: process.env.CLOUDINARY_API_KEY,
-  api_secret: process.env.CLOUDINARY_API_SECRET,
-});
+const useCloudinary = Boolean(
+  process.env.CLOUDINARY_CLOUD_NAME && process.env.CLOUDINARY_API_KEY && process.env.CLOUDINARY_API_SECRET
+);
+const uploadsDir = path.join(__dirname, '../uploads');
+fs.mkdirSync(uploadsDir, { recursive: true });
 
-const storage = {
+if (useCloudinary) {
+  cloudinary.config({
+    cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
+    api_key: process.env.CLOUDINARY_API_KEY,
+    api_secret: process.env.CLOUDINARY_API_SECRET,
+  });
+}
+
+const cloudinaryStorage = {
   _handleFile(req, file, callback) {
     let finished = false;
     const finish = (error, result) => {
@@ -42,13 +53,40 @@ const storage = {
   },
 };
 
-const upload = multer({ storage, limits: { fileSize: 10 * 1024 * 1024, files: 10 } });
+const diskStorage = multer.diskStorage({
+  destination: (_req, _file, callback) => callback(null, uploadsDir),
+  filename: (_req, file, callback) => {
+    const ext = ({ 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp' })[file.mimetype];
+    callback(null, `${crypto.randomUUID()}${ext || ''}`);
+  },
+});
+const upload = multer({
+  storage: useCloudinary ? cloudinaryStorage : diskStorage,
+  limits: { fileSize: 10 * 1024 * 1024, files: 10 },
+  fileFilter: (_req, file, callback) => {
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.mimetype))
+      return callback(new Error('Choose a JPG, PNG, or WebP image'));
+    callback(null, true);
+  },
+});
 
-router.post('/', auth, upload.array('images', 10), (req, res) => {
+router.post('/', auth, (req, res, next) => {
+  upload.array('images', 10)(req, res, (error) => {
+    if (error) {
+      const status = error.code === 'LIMIT_FILE_SIZE' ? 413 : 400;
+      return res.status(status).json({
+        error: error.code === 'LIMIT_FILE_SIZE'
+          ? 'Each image must be 10MB or smaller'
+          : (error.message || 'Unable to upload image'),
+      });
+    }
+    next();
+  });
+}, (req, res) => {
   if (!req.files || req.files.length === 0)
-    return res.status(400).json({ error: 'No files uploaded' });
-  const urls = req.files.map(f => f.path);
-  res.json({ urls });
+    return res.status(400).json({ error: 'Choose at least one image to upload' });
+  const urls = req.files.map(file => useCloudinary ? file.path : `/uploads/${file.filename}`);
+  res.json({ urls, storage: useCloudinary ? 'cloudinary' : 'server' });
 });
 
 module.exports = router;
