@@ -16,7 +16,12 @@ export default function LocationPicker({ value, onChange }) {
       zoom={12}
       style={{ height: 200, width: "100%", borderRadius: 10, zIndex: 1 }}
     >
-      <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
+      <TileLayer
+        url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
+        attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+        maxNativeZoom={19}
+        maxZoom={19}
+      />
       <ClickHandler onChange={onChange} />
       {value && <Marker position={[value.lat, value.lng]} />}
     </MapContainer>
