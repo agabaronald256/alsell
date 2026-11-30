@@ -18,6 +18,7 @@ Payment, escrow, and delivery are not processed inside AlSell. After accepting a
 ## Architecture
 
 - `client/`: React and Vite marketplace web app.
+- `mobile/`: Expo and React Native app for Android and iOS; shares the Express API and PostgreSQL marketplace data with the web client.
 - `dashboard/`: React and Vite buyer, seller, and admin dashboard; runs on port 5174 in development.
 - `server/`: Express API and Socket.IO server in one Node.js process.
 - `server/db/`: PostgreSQL schema and optional listing seed script.
@@ -63,6 +64,8 @@ Requirements: Node.js, npm, PostgreSQL, and Cloudinary credentials for photo upl
 
    The marketplace runs at `http://localhost:5173`, the dashboard at `http://localhost:5174`, and the API at `http://localhost:3000`.
 
+7. To preview the mobile app on a phone, install Expo Go, connect the phone and computer to the same Wi-Fi, then run `npm start` from `mobile/` and scan the QR code. The app uses the Expo development host to reach the local API; set `EXPO_PUBLIC_API_URL` in `mobile/.env` only if automatic host detection does not match the computer's Wi-Fi address. See [mobile setup](mobile/README.md) for native build requirements.
+
 6. Create an account in the marketplace. To grant that account admin access, run this once from `server/`:
 
    ```powershell
@@ -86,6 +89,7 @@ Buyer accounts: `amina@alsellmarketplace.com` and `david@alsellmarketplace.com`.
 See [server/.env.example](server/.env.example), [client/.env.example](client/.env.example), and [dashboard/.env.example](dashboard/.env.example). The API accepts either `DATABASE_URL` or the individual `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, and `DB_PASSWORD` values.
 
 The marketplace client uses `VITE_API_URL`, `VITE_SOCKET_URL`, and `VITE_DASHBOARD_URL`. The dashboard uses `VITE_API_URL`.
+The mobile app uses `EXPO_PUBLIC_API_URL`; in development it can infer the API host from the Expo Metro server address.
 
 ## Build commands
 

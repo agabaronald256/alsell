@@ -171,6 +171,15 @@ async function seedShowcase() {
       userIds[user.key] = result.rows[0].id;
     }
 
+    // Keep the local management console separate from seller identities.
+    await client.query(
+      `INSERT INTO users (email,username,password_hash,is_verified,role)
+       VALUES ($1,$2,$3,true,'superadmin')
+       ON CONFLICT (email) DO UPDATE SET username=EXCLUDED.username,
+         password_hash=EXCLUDED.password_hash,is_verified=true,role='superadmin'`,
+      ['operations@alsellmarketplace.com', 'AlSell Operations', passwordHash]
+    );
+
     const ids = {};
     for (const product of PRODUCTS) ids[product.key] = await createListing(client, userIds, product);
 
@@ -269,6 +278,7 @@ async function seedShowcase() {
     await client.query('COMMIT');
     console.log(`Created ${PRODUCTS.length} local showcase listings with stock photos, two bundles, offer stages, auction states, chat, favourites, reviews, and notifications.`);
     console.log('Seller accounts: tech@alsellmarketplace.com, home@alsellmarketplace.com, fresh@alsellmarketplace.com');
+    console.log('Management account: operations@alsellmarketplace.com');
     console.log('Buyer accounts: amina@alsellmarketplace.com, david@alsellmarketplace.com');
     console.log('All showcase accounts use the local-only SHOWCASE_SEED_PASSWORD value.');
   } catch (err) {

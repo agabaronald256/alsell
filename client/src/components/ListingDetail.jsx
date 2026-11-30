@@ -39,7 +39,6 @@ export default function ListingDetail({ listing, darkMode, onClose, isFaved, onF
       .catch(() => setReviewEligible(false));
   }, [listing.id, user]);
   const cond = conditionColor(listing.condition);
-  const hasStockPhoto = listing.photos?.[0]?.includes('images.pexels.com/photos/');
   const bg = darkMode ? G.surface : "#fff";
   const textPrimary = darkMode ? "#fff" : G.ink;
   const textSecondary = darkMode ? "rgba(255,255,255,0.5)" : G.ink2;
@@ -70,12 +69,10 @@ export default function ListingDetail({ listing, darkMode, onClose, isFaved, onF
           style={{ position: "absolute", top: 16, right: 16, zIndex: 10, width: 32, height: 32, borderRadius: "50%", background: "rgba(0,0,0,0.5)", border: "none", color: "#fff", fontSize: 18, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center" }}>×</button>
         <div className="ld-img" style={{ height: 280, position: "relative" }}>
           {listing.photos && listing.photos.length > 0 ? (
-            <img src={listing.photos[0]} alt={hasStockPhoto ? `${listing.title} (illustrative stock photo)` : listing.title} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+            <img src={listing.photos[0]} alt={listing.title} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
           ) : (
             <ListingPlaceholder id={listing.id} category={listing.category} />
           )}
-          {hasStockPhoto && <a href="https://www.pexels.com/" target="_blank" rel="noreferrer" onClick={e => e.stopPropagation()}
-            style={{ position: "absolute", bottom: 12, left: 14, padding: "5px 9px", borderRadius: 20, background: "rgba(0,0,0,0.68)", color: "#fff", fontSize: 11, fontWeight: 600, fontFamily: "DM Sans,sans-serif", textDecoration: "none" }}>Illustrative stock photo · Pexels</a>}
         </div>
         <div className="ld-body" style={{ padding: "24px 28px" }}>
           <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 12, marginBottom: 12 }}>
