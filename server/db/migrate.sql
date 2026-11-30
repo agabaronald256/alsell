@@ -10,6 +10,7 @@ CREATE TABLE IF NOT EXISTS users (
   avatar_url    TEXT,
   role          TEXT NOT NULL DEFAULT 'user',
   is_verified   BOOLEAN DEFAULT false,
+  is_showcase   BOOLEAN NOT NULL DEFAULT false,
   two_fa_enabled BOOLEAN DEFAULT false,
   trust_score   NUMERIC DEFAULT 0,
   rating_avg    NUMERIC DEFAULT 0,
@@ -24,6 +25,8 @@ CREATE TABLE IF NOT EXISTS users (
   ban_reason    TEXT,
   created_at    TIMESTAMP DEFAULT NOW()
 );
+
+ALTER TABLE users ADD COLUMN IF NOT EXISTS is_showcase BOOLEAN NOT NULL DEFAULT false;
 
 -- ── Listings ─────────────────────────────────────────────────────
 CREATE TABLE IF NOT EXISTS listings (
@@ -43,9 +46,14 @@ CREATE TABLE IF NOT EXISTS listings (
   is_boosted    BOOLEAN DEFAULT false,
   boosted_until TIMESTAMP,
   is_featured   BOOLEAN DEFAULT false,
+  is_showcase   BOOLEAN NOT NULL DEFAULT false,
   created_at    TIMESTAMP DEFAULT NOW(),
   updated_at    TIMESTAMP
 );
+
+ALTER TABLE listings ADD COLUMN IF NOT EXISTS is_showcase BOOLEAN NOT NULL DEFAULT false;
+CREATE INDEX IF NOT EXISTS idx_listings_active_showcase
+  ON listings (status, is_showcase) WHERE is_showcase = true;
 
 -- ── Offers ───────────────────────────────────────────────────────
 CREATE TABLE IF NOT EXISTS offers (

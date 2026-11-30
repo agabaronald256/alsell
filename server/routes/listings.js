@@ -77,10 +77,14 @@ router.get('/', async (req, res) => {
     const countResult = await db.query(
       `SELECT COUNT(*) FROM listings l WHERE ${where.join(' AND ')}`, params
     );
+    const showcaseCountResult = await db.query(
+      `SELECT COUNT(*) FROM listings WHERE status='active' AND is_showcase=true`
+    );
 
     const whereClause = where.join(' AND ');
     let query = `
       SELECT l.*, u.username as seller, u.avatar_url, u.is_verified,
+             u.is_showcase as seller_is_showcase,
              u.rating_avg as seller_rating, u.rating_count,
              u.trust_score as seller_trust_score,
              a.id as auction_id, a.current_price as auction_current_price,
@@ -103,6 +107,7 @@ router.get('/', async (req, res) => {
       total: Number(countResult.rows[0].count),
       page: pageNumber,
       pages: Math.ceil(Number(countResult.rows[0].count) / pageSize),
+      showcase_count: Number(showcaseCountResult.rows[0].count),
     });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -114,6 +119,7 @@ router.get('/:id', async (req, res) => {
   try {
     const result = await db.query(
   `SELECT l.*, u.username as seller, u.avatar_url, u.is_verified,
+          u.is_showcase as seller_is_showcase,
           u.rating_avg as seller_rating, u.rating_count,
           u.trust_score as seller_trust_score,
           a.id as auction_id, a.current_price as auction_current_price,

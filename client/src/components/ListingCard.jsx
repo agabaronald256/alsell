@@ -18,6 +18,11 @@ export default function ListingCard({ listing, darkMode, onOpen, isFaved, onFave
         ) : (
           <ListingPlaceholder id={listing.id} category={listing.category} />
         )}
+        {(listing.is_showcase || listing.seller_is_showcase) && (
+          <span style={{ position: "absolute", top: 10, left: 10, padding: "4px 8px", borderRadius: 20, background: "rgba(13,13,13,0.88)", border: "1px solid rgba(232,201,106,0.55)", color: "#F3D77B", fontSize: 9, fontWeight: 700, letterSpacing: "0.06em", fontFamily: "DM Sans,sans-serif" }}>
+            SHOWCASE
+          </span>
+        )}
         <button onClick={(e) => { e.stopPropagation(); onFave(listing.id); }}
           style={{ position: "absolute", top: 10, right: 10, width: 30, height: 30, borderRadius: "50%", background: isFaved ? G.gold : "rgba(0,0,0,0.5)", border: isFaved ? "none" : "1px solid rgba(255,255,255,0.2)", display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer", transition: "all 0.2s" }}>
           <svg width="13" height="12" viewBox="0 0 12 11" fill="none">

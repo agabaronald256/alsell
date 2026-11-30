@@ -90,14 +90,34 @@ function stockPhotoUrl(photoId) {
   return `https://images.pexels.com/photos/${photoId}/pexels-photo-${photoId}.jpeg?auto=compress&cs=tinysrgb&w=900`;
 }
 
-function assertLocalDatabase() {
-  if (process.env.NODE_ENV === 'production') throw new Error('Showcase seeding is disabled in production');
+function databaseHost() {
   let host = process.env.DB_HOST || 'localhost';
   if (process.env.DATABASE_URL) host = new URL(process.env.DATABASE_URL).hostname;
+  return host;
+}
+
+function assertSeedTarget() {
+  const host = databaseHost();
+  if (process.env.SHOWCASE_SEED_MODE === 'production') {
+    if (process.env.NODE_ENV !== 'production')
+      throw new Error('Production showcase seeding requires NODE_ENV=production');
+    if (!process.argv.includes('--confirm-production'))
+      throw new Error('Pass --confirm-production to seed the public production database');
+    if (['localhost', '127.0.0.1', '::1'].includes(host))
+      throw new Error(`Production showcase seeding refuses local database host ${host}`);
+    if (!process.env.SHOWCASE_SEED_PASSWORD || process.env.SHOWCASE_SEED_PASSWORD.length < 16)
+      throw new Error('Set SHOWCASE_SEED_PASSWORD to a private password of at least 16 characters');
+    if (!process.env.SHOWCASE_ADMIN_PASSWORD || process.env.SHOWCASE_ADMIN_PASSWORD.length < 16)
+      throw new Error('Set SHOWCASE_ADMIN_PASSWORD to a separate private password of at least 16 characters');
+    return 'production';
+  }
+  if (process.env.NODE_ENV === 'production')
+    throw new Error('Production seeding requires SHOWCASE_SEED_MODE=production and --confirm-production');
   if (!['localhost', '127.0.0.1', '::1'].includes(host))
-    throw new Error(`Showcase seeding only runs against a local database; current host is ${host}`);
+    throw new Error(`Local showcase seeding refuses non-local database host ${host}`);
   if (!process.env.SHOWCASE_SEED_PASSWORD || process.env.SHOWCASE_SEED_PASSWORD.length < 12)
     throw new Error('Set SHOWCASE_SEED_PASSWORD to a local-only password of at least 12 characters');
+  return 'local';
 }
 
 async function createListing(client, userIds, product) {
@@ -105,8 +125,8 @@ async function createListing(client, userIds, product) {
   if (!stockPhoto) throw new Error(`Missing stock photo for ${product.key}`);
   const result = await client.query(
     `INSERT INTO listings
-      (user_id,title,description,price,category,condition,location,latitude,longitude,photos,status,is_auction)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING id`,
+      (user_id,title,description,price,category,condition,location,latitude,longitude,photos,status,is_auction,is_showcase)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,true) RETURNING id`,
     [userIds[product.seller], product.title, product.description, product.price, product.category,
       product.condition, product.location, product.latitude, product.longitude,
       [stockPhotoUrl(stockPhoto.id)], product.status || 'active', Boolean(product.isAuction)]
@@ -115,13 +135,28 @@ async function createListing(client, userIds, product) {
 }
 
 async function seedShowcase() {
-  assertLocalDatabase();
+  const target = assertSeedTarget();
   const passwordHash = await bcrypt.hash(process.env.SHOWCASE_SEED_PASSWORD, 12);
+  const adminPasswordHash = target === 'production'
+    ? await bcrypt.hash(process.env.SHOWCASE_ADMIN_PASSWORD, 12)
+    : passwordHash;
   const client = await db.connect();
   try {
     await client.query('BEGIN');
     const emails = SHOWCASE_USERS.map(user => user.email);
-    const priorUsers = await client.query('SELECT id FROM users WHERE email=ANY($1)', [emails]);
+    emails.push('operations@alsellmarketplace.com');
+    if (target === 'production') {
+      const existingUsers = await client.query('SELECT email FROM users WHERE email=ANY($1)', [emails]);
+      if (existingUsers.rows.length) {
+        throw new Error(`Refusing to overwrite existing accounts: ${existingUsers.rows.map(row => row.email).join(', ')}`);
+      }
+      const existingShowcase = await client.query('SELECT COUNT(*) FROM listings WHERE is_showcase=true');
+      if (Number(existingShowcase.rows[0].count) > 0)
+        throw new Error('Showcase listings already exist; production seed is one-time and will not reset them');
+    }
+    const priorUsers = target === 'local'
+      ? await client.query('SELECT id FROM users WHERE email=ANY($1)', [emails])
+      : { rows: [] };
     const priorIds = priorUsers.rows.map(row => row.id);
     if (priorIds.length) {
       const priorListings = await client.query('SELECT id FROM listings WHERE user_id=ANY($1)', [priorIds]);
@@ -160,25 +195,32 @@ async function seedShowcase() {
 
     const userIds = {};
     for (const user of SHOWCASE_USERS) {
-      const result = await client.query(
-        `INSERT INTO users (email,username,password_hash,is_verified)
-         VALUES ($1,$2,$3,false)
-         ON CONFLICT (email) DO UPDATE SET username=EXCLUDED.username,
-           password_hash=EXCLUDED.password_hash,is_verified=false,role='user'
-         RETURNING id`,
-        [user.email, user.username, passwordHash]
-      );
+      const userSql = target === 'production'
+        ? `INSERT INTO users (email,username,password_hash,is_verified,is_showcase)
+           VALUES ($1,$2,$3,false,true) ON CONFLICT (email) DO NOTHING RETURNING id`
+        : `INSERT INTO users (email,username,password_hash,is_verified,is_showcase)
+           VALUES ($1,$2,$3,false,true)
+           ON CONFLICT (email) DO UPDATE SET username=EXCLUDED.username,
+             password_hash=EXCLUDED.password_hash,is_verified=false,role='user',is_showcase=true
+           RETURNING id`;
+      const result = await client.query(userSql, [user.email, user.username, passwordHash]);
+      if (!result.rows.length) throw new Error(`Account ${user.email} already exists; refusing to modify it`);
       userIds[user.key] = result.rows[0].id;
     }
 
     // Keep the local management console separate from seller identities.
-    await client.query(
-      `INSERT INTO users (email,username,password_hash,is_verified,role)
-       VALUES ($1,$2,$3,true,'superadmin')
-       ON CONFLICT (email) DO UPDATE SET username=EXCLUDED.username,
-         password_hash=EXCLUDED.password_hash,is_verified=true,role='superadmin'`,
-      ['operations@alsellmarketplace.com', 'AlSell Operations', passwordHash]
-    );
+    const adminSql = target === 'production'
+      ? `INSERT INTO users (email,username,password_hash,is_verified,role,is_showcase)
+         VALUES ($1,$2,$3,true,'superadmin',true) ON CONFLICT (email) DO NOTHING RETURNING id`
+      : `INSERT INTO users (email,username,password_hash,is_verified,role,is_showcase)
+         VALUES ($1,$2,$3,true,'superadmin',true)
+         ON CONFLICT (email) DO UPDATE SET username=EXCLUDED.username,
+           password_hash=EXCLUDED.password_hash,is_verified=true,role='superadmin',is_showcase=true
+         RETURNING id`;
+    const adminResult = await client.query(adminSql,
+      ['operations@alsellmarketplace.com', 'AlSell Operations', adminPasswordHash]);
+    if (!adminResult.rows.length)
+      throw new Error('The operations account already exists; refusing to modify it');
 
     const ids = {};
     for (const product of PRODUCTS) ids[product.key] = await createListing(client, userIds, product);
@@ -276,11 +318,13 @@ async function seedShowcase() {
       await client.query('INSERT INTO notifications (user_id,type,message) VALUES ($1,$2,$3)', notice);
 
     await client.query('COMMIT');
-    console.log(`Created ${PRODUCTS.length} local showcase listings with stock photos, two bundles, offer stages, auction states, chat, favourites, reviews, and notifications.`);
+    console.log(`Created ${PRODUCTS.length} ${target} showcase listings with stock photos, two bundles, offer stages, auction states, chat, favourites, reviews, and notifications.`);
     console.log('Seller accounts: tech@alsellmarketplace.com, home@alsellmarketplace.com, fresh@alsellmarketplace.com');
     console.log('Management account: operations@alsellmarketplace.com');
     console.log('Buyer accounts: amina@alsellmarketplace.com, david@alsellmarketplace.com');
-    console.log('All showcase accounts use the local-only SHOWCASE_SEED_PASSWORD value.');
+    console.log(target === 'production'
+      ? 'Buyer and seller accounts use SHOWCASE_SEED_PASSWORD; management uses the separate SHOWCASE_ADMIN_PASSWORD.'
+      : 'All local showcase accounts use SHOWCASE_SEED_PASSWORD.');
   } catch (err) {
     await client.query('ROLLBACK').catch(() => {});
     throw err;

@@ -34,7 +34,7 @@ router.post('/handoff/redeem', async (req, res) => {
       return res.status(400).json({ error: 'Sign-in handoff expired or already used' });
     }
     const userResult = await client.query(
-      'SELECT id, email, username, role, two_fa_enabled, trust_score FROM users WHERE id=$1',
+      'SELECT id, email, username, role, two_fa_enabled, trust_score, is_showcase FROM users WHERE id=$1',
       [handoff.rows[0].user_id]
     );
     if (!userResult.rows.length || userResult.rows[0].role === 'banned') {
@@ -170,6 +170,7 @@ router.post('/login', async (req, res) => {
         role: user.role,
         two_fa_enabled: user.two_fa_enabled,
         trust_score: user.trust_score,
+        is_showcase: user.is_showcase,
       },
       token,
     });
@@ -252,6 +253,7 @@ router.post('/login/2fa', async (req, res) => {
         role: u.role,
         two_fa_enabled: u.two_fa_enabled,
         trust_score: u.trust_score,
+        is_showcase: u.is_showcase,
       },
       token,
     });

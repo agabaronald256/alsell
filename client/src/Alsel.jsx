@@ -27,6 +27,7 @@ import BidModal from "./components/BidModal";
 import BundlesModal from "./components/BundlesModal";
 import ReportModal from "./components/ReportModal";
 import ChatModal from "./components/ChatModal";
+import ShowcaseNotice from "./components/ShowcaseNotice";
 
 export default function Alsel() {
   const [darkMode, setDarkMode] = useState(() => {
@@ -58,6 +59,7 @@ export default function Alsel() {
   const [favs, setFavs] = useState([]);
   const [listings, setListings] = useState([]);
   const [totalCount, setTotalCount] = useState(0);
+  const [showcaseCount, setShowcaseCount] = useState(0);
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [loading, setLoading] = useState(true);
@@ -126,6 +128,7 @@ export default function Alsel() {
           setListings(prev => page === 1 ? data.listings : [...prev, ...data.listings]);
           setTotalCount(data.total || 0);
           setTotalPages(data.pages || 1);
+          setShowcaseCount(data.showcase_count || 0);
         } else {
           setListings(Array.isArray(data) ? data : []);
         }
@@ -352,6 +355,7 @@ export default function Alsel() {
         onDashboard={handleDashboard}
         unreadCount={unreadCount}
       />
+      {showcaseCount > 0 && <ShowcaseNotice darkMode={darkMode} />}
       <Hero onSearch={handleSearch} searchQuery={searchQuery} setSearchQuery={setSearchQuery} />
       <CategoryStrip active={category} setActive={(c) => { setCategory(c); setActiveSearch(""); setSearchQuery(""); }} darkMode={darkMode} />
       <FilterBar

@@ -5,6 +5,7 @@ import useAuthStore, { ADMIN_ROLES } from '../store/auth';
 import { can } from '../store/permissions';
 import toast from 'react-hot-toast';
 import NavItem from './NavItem';
+import ShowcaseNotice from './ShowcaseNotice';
 
 const CLIENT_URL = import.meta.env.VITE_CLIENT_URL || 'https://alsell.vercel.app';
 
@@ -84,6 +85,7 @@ export default function AdminLayout() {
       </aside>
 
       <main className="main-content" style={{ flex: 1, marginLeft: 220, minHeight: '100vh', background: 'var(--black)' }}>
+        {user?.is_showcase && <ShowcaseNotice />}
         <Outlet />
       </main>
     </div>

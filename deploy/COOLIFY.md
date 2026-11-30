@@ -17,7 +17,21 @@ This stack serves the marketplace at `https://alsel.netivon.com`, the management
 6. Add `https://alsel.netivon.com:8080` to the `web` service's Domains in Coolify. Add `https://www.alsel.netivon.com:8080` as a redirect to the main hostname. Keep Coolify's managed proxy labels enabled so it can issue HTTPS certificates.
 7. Deploy. The API runs the schema setup before starting. Check `https://alsel.netivon.com/api/health`, then sign in at `https://alsel.netivon.com/dashboard/`.
 
-Do not run the local catalogue seed script against this database. It is guarded against production use and contains local showcase accounts and listings.
+## Publish the showcase catalogue (optional)
+
+The first public listings can be created from the curated AlSell showcase set. The storefront labels every showcase listing and displays a clear notice; buyer, seller, and management dashboards identify showcase accounts and activity. These are preview records, not verified seller inventory.
+
+To seed them once in production:
+
+1. In Coolify, add these three variables to the API service and mark both passwords as secrets:
+   - `SHOWCASE_SEED_MODE=production`
+   - `SHOWCASE_SEED_PASSWORD`: a private password (at least 16 characters) for the buyer and seller accounts.
+   - `SHOWCASE_ADMIN_PASSWORD`: a different private password (at least 16 characters) for `operations@alsellmarketplace.com`.
+2. Deploy the Compose application so these values reach the API container.
+3. In the API service terminal, run `node scripts/seedShowcase.js --confirm-production` from `/app/server`.
+4. Confirm the output reports 35 production showcase listings. Remove all three temporary seed variables from Coolify and redeploy. Account passwords remain stored as hashes in PostgreSQL.
+
+The production seed is insert-only: it refuses to overwrite any matching user account and refuses to run again after showcase listings exist. Do not use the local seeder against production without the explicit production mode and confirmation flag.
 
 ## Persistent data and operations
 

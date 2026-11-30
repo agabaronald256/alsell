@@ -87,6 +87,11 @@ export default function ListingDetail({ listing, darkMode, onClose, isFaved, onF
               </svg>
             </button>
           </div>
+          {(listing.is_showcase || listing.seller_is_showcase) && (
+            <aside role="note" style={{ marginBottom: 16, padding: "11px 13px", borderRadius: 10, border: "1px solid rgba(201,168,76,0.42)", background: darkMode ? "rgba(201,168,76,0.1)" : "#fff8df", color: darkMode ? "#f3e4b5" : "#5f4a12", fontSize: 12, lineHeight: 1.5, fontFamily: "DM Sans,sans-serif" }}>
+              <strong>Showcase listing.</strong> This product, seller profile, photo, and price are curated preview content; item availability has not been verified.
+            </aside>
+          )}
           <div style={{ display: "flex", gap: 8, marginBottom: 18, flexWrap: "wrap" }}>
             {listing.condition && listing.condition !== "N/A" && (
               <span style={{ fontSize: 11, fontWeight: 600, padding: "3px 10px", borderRadius: 20, background: darkMode ? "rgba(201,168,76,0.1)" : cond.bg, color: darkMode ? G.goldLight : cond.color }}>{listing.condition}</span>
