@@ -76,7 +76,7 @@ Requirements: Node.js, npm, PostgreSQL, and Cloudinary credentials for photo upl
 
 For a fuller local marketplace, set `SHOWCASE_SEED_PASSWORD` in `server/.env` to a local-only password with at least 12 characters, then run `npm run db:seed-showcase` from `server/`. The script refuses production mode and non-local database hosts. Re-running it refreshes only the dedicated `@alsellmarketplace.com` showcase accounts and their catalogue data.
 
-  The catalogue contains 35 listings across Kampala, Wakiso, Entebbe, Jinja, Mbarara, Mpigi, and Gulu, including 30 active listings and reserved and sold examples. It covers all current marketplace categories, services, pending, countered, accepted, and completed offers, two bundles, a live auction and a completed auction, messages, favourites, reviews, notifications, and buyer purchase history. Profiles, listings, and transaction histories are fictional local showcase content; sellers are not marked verified. Each listing has a relevant illustrative Pexels stock photo, labelled in the marketplace. Stock photos do not verify an item's condition or availability. See [stock photo credits](server/scripts/stock-photo-credits.md).
+  The catalogue contains 35 local listings across Kampala, Wakiso, Entebbe, Jinja, Mbarara, Mpigi, and Gulu, including 30 active listings and reserved and sold examples. It covers all current marketplace categories, services, offer stages, two bundles, live and completed auctions, messages, favourites, reviews, notifications, and buyer purchase history. The profiles, listings, and transaction histories are local catalogue records, not active seller accounts. See [catalogue image credits](server/scripts/stock-photo-credits.md).
 
 Seller accounts: `tech@alsellmarketplace.com`, `home@alsellmarketplace.com`, and `fresh@alsellmarketplace.com`.
 
@@ -92,6 +92,8 @@ The marketplace client uses `VITE_API_URL`, `VITE_SOCKET_URL`, and `VITE_DASHBOA
 The mobile app uses `EXPO_PUBLIC_API_URL`; in development it can infer the API host from the Expo Metro server address.
 
 ## Build commands
+
+For the Coolify deployment on `alsel.netivon.com`, see [deployment instructions](deploy/COOLIFY.md).
 
 ```powershell
 cd client

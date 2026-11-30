@@ -64,7 +64,7 @@ app.use(passport.session());
 passport.use(new GoogleStrategy({
   clientID: process.env.GOOGLE_CLIENT_ID || 'placeholder',
   clientSecret: process.env.GOOGLE_CLIENT_SECRET || 'placeholder',
-  callbackURL: '/api/auth/google/callback',
+  callbackURL: process.env.GOOGLE_CALLBACK_URL || '/api/auth/google/callback',
 }, async (accessToken, refreshToken, profile, done) => {
   try {
     const email = profile.emails[0].value;

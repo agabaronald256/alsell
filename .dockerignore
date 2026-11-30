@@ -1,0 +1,13 @@
+.git
+.github
+**/node_modules
+**/dist
+**/build
+**/.env
+**/.env.*
+!**/.env.example
+server/uploads
+mobile
+*.apk
+*.log
+

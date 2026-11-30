@@ -4,7 +4,7 @@ import * as SecureStore from 'expo-secure-store';
 const metroHost = Constants.expoConfig?.hostUri?.split(':')[0];
 export const API_BASE =
   process.env.EXPO_PUBLIC_API_URL ||
-  (__DEV__ && metroHost ? `http://${metroHost}:3000/api` : 'https://alsell.onrender.com/api');
+  (__DEV__ && metroHost ? `http://${metroHost}:3000/api` : 'https://alsel.netivon.com/api');
 
 export const TOKEN_KEY = 'alsell_access_token';
 export const USER_KEY = 'alsell_account';

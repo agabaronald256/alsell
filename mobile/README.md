@@ -10,7 +10,7 @@ Expo and React Native application for Android and iOS. It uses the same AlSell A
 
 During development the app reads the Expo Metro host and uses that computer's address on port `3000` for the API. If the computer has several network adapters or the phone cannot reach the API, create a `.env` file from `.env.example` and set `EXPO_PUBLIC_API_URL` to the computer's Wi-Fi address, for example `http://192.168.1.20:3000/api`. Windows Firewall must allow the API port from the local network.
 
-For a production build, configure `EXPO_PUBLIC_API_URL` as `https://alsell.onrender.com/api`.
+For a production build, configure `EXPO_PUBLIC_API_URL` as `https://alsel.netivon.com/api`.
 
 ## Native builds
 
