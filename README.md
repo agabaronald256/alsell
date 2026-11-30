@@ -69,7 +69,17 @@ Requirements: Node.js, npm, PostgreSQL, and Cloudinary credentials for photo upl
    npm run admin:promote -- your-email@example.com
    ```
 
-Optional sample listings require an existing account, `SEED_USER_EMAIL`, and an Unsplash access key in `server/.env`. Run the seed script with `node db/seed.js` from `server/`.
+### Local showcase catalogue
+
+For a fuller local marketplace, set `SHOWCASE_SEED_PASSWORD` in `server/.env` to a local-only password with at least 12 characters, then run `npm run db:seed-showcase` from `server/`. The script refuses production mode and non-local database hosts. Re-running it refreshes only the dedicated `@alsellmarketplace.com` showcase accounts and their catalogue data.
+
+  The catalogue contains 35 listings across Kampala, Wakiso, Entebbe, Jinja, Mbarara, Mpigi, and Gulu, including 30 active listings and reserved and sold examples. It covers all current marketplace categories, services, pending, countered, accepted, and completed offers, two bundles, a live auction and a completed auction, messages, favourites, reviews, notifications, and buyer purchase history. Profiles, listings, and transaction histories are fictional local showcase content; sellers are not marked verified. Each listing has a relevant illustrative Pexels stock photo, labelled in the marketplace. Stock photos do not verify an item's condition or availability. See [stock photo credits](server/scripts/stock-photo-credits.md).
+
+Seller accounts: `tech@alsellmarketplace.com`, `home@alsellmarketplace.com`, and `fresh@alsellmarketplace.com`.
+
+Buyer accounts: `amina@alsellmarketplace.com` and `david@alsellmarketplace.com`.
+
+  All use the `SHOWCASE_SEED_PASSWORD` value. These accounts are for local development only.
 
 ## Environment variables
 

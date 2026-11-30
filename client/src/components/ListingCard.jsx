@@ -7,6 +7,7 @@ import AuctionBadge from './AuctionBadge';
 export default function ListingCard({ listing, darkMode, onOpen, isFaved, onFave }) {
   const [hovered, setHovered] = useState(false);
   const cond = conditionColor(listing.condition);
+  const hasStockPhoto = listing.photos?.[0]?.includes('images.pexels.com/photos/');
   return (
     <>
     <style>{`@media (max-width: 767px) { .lc-img { height: 120px !important; } .lc-price { font-size: 15px !important; } .lc-title { font-size: 12px !important; } }`}</style>
@@ -14,10 +15,12 @@ export default function ListingCard({ listing, darkMode, onOpen, isFaved, onFave
       style={{ background: darkMode ? G.surface : "#fff", border: `1px solid ${darkMode ? (hovered ? "rgba(201,168,76,0.3)" : G.borderDark) : hovered ? "rgba(201,168,76,0.4)" : G.border}`, borderRadius: 14, overflow: "hidden", cursor: "pointer", transition: "all 0.2s", transform: hovered ? "translateY(-2px)" : "none", boxShadow: hovered ? `0 8px 24px rgba(0,0,0,${darkMode ? "0.4" : "0.08"})` : "none" }}>
       <div className="lc-img" style={{ height: 160, overflow: "hidden", position: "relative" }}>
         {listing.photos && listing.photos.length > 0 ? (
-          <img src={listing.photos[0]} alt={listing.title} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+          <img src={listing.photos[0]} alt={hasStockPhoto ? `${listing.title} (illustrative stock photo)` : listing.title} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
         ) : (
           <ListingPlaceholder id={listing.id} category={listing.category} />
         )}
+        {hasStockPhoto && <a href="https://www.pexels.com/" target="_blank" rel="noreferrer" onClick={e => e.stopPropagation()}
+          style={{ position: "absolute", top: 10, left: 10, padding: "4px 8px", borderRadius: 20, background: "rgba(0,0,0,0.68)", color: "#fff", fontSize: 10, fontWeight: 600, fontFamily: "DM Sans,sans-serif", textDecoration: "none" }}>Illustrative stock photo · Pexels</a>}
         <button onClick={(e) => { e.stopPropagation(); onFave(listing.id); }}
           style={{ position: "absolute", top: 10, right: 10, width: 30, height: 30, borderRadius: "50%", background: isFaved ? G.gold : "rgba(0,0,0,0.5)", border: isFaved ? "none" : "1px solid rgba(255,255,255,0.2)", display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer", transition: "all 0.2s" }}>
           <svg width="13" height="12" viewBox="0 0 12 11" fill="none">

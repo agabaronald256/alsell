@@ -154,6 +154,7 @@ router.get('/purchases', auth, async (req, res) => {
         l.photos AS listing_photos, l.category, l.location,
         u.username AS seller_name,
         EXISTS (SELECT 1 FROM reviews r WHERE r.reviewer_id=$1 AND r.listing_id=o.listing_id) AS reviewed,
+        o.bundle_id,
         CASE WHEN o.bundle_id IS NOT NULL THEN 'bundle'
           WHEN EXISTS (SELECT 1 FROM auctions a WHERE a.listing_id=o.listing_id AND a.winner_id=o.buyer_id AND a.status='ended') THEN 'auction'
           ELSE 'offer' END AS purchase_type
@@ -176,6 +177,7 @@ router.get('/purchases', auth, async (req, res) => {
         l.price AS listing_price, l.photos AS listing_photos, l.category,
         l.location, u.username AS seller_name,
         EXISTS (SELECT 1 FROM reviews r WHERE r.reviewer_id=$1 AND r.listing_id=l.id) AS reviewed,
+        NULL::INTEGER AS bundle_id,
         'auction' AS purchase_type
       FROM auctions a
       JOIN listings l ON l.id=a.listing_id
