@@ -110,6 +110,7 @@ app.get('/api/auth/google/callback',
 // ── Routes ─────────────────────────────────────────────────────
 app.use('/api/auth', require('./routes/auth'));
 app.use('/api/listings', require('./routes/listings'));
+app.use('/api/location', require('./routes/location'));
 app.use('/api/offers', require('./routes/offers'));
 app.use('/api/messages', require('./routes/messages'));
 app.use('/api/favourites', require('./routes/favourites'));

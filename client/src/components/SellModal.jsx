@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { G, CATEGORIES } from "../constants";
+import { useRef, useState } from "react";
+import { API, G, CATEGORIES } from "../constants";
 import { fmt, authHeaders } from "../utils";
 import LocationPicker from "./LocationPicker";
 
@@ -19,6 +19,40 @@ export default function SellModal({ darkMode, onClose, onPost, showToast }) {
     longitude: null,
     photos: [],
   });
+  const [locating, setLocating] = useState(false);
+  const locationRequest = useRef(0);
+  const selectCoordinates = async ({ lat, lng }) => {
+    const requestId = ++locationRequest.current;
+    const fallback = `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
+    setForm((current) => ({ ...current, latitude: lat, longitude: lng, location: fallback }));
+    try {
+      const place = await fetch(`${API}/location/reverse?latitude=${encodeURIComponent(lat)}&longitude=${encodeURIComponent(lng)}`)
+        .then((response) => response.ok ? response.json() : Promise.reject(new Error("Location name unavailable")));
+      if (locationRequest.current === requestId && place.location) {
+        setForm((current) => ({ ...current, location: place.location }));
+      }
+    } catch {
+      // Keep the coordinates as a usable location label when reverse lookup is unavailable.
+    }
+  };
+  const useDeviceLocation = () => {
+    if (!navigator.geolocation) {
+      showToast?.("Location is unavailable in this browser.");
+      return;
+    }
+    setLocating(true);
+    navigator.geolocation.getCurrentPosition(
+      ({ coords }) => {
+        setLocating(false);
+        selectCoordinates({ lat: coords.latitude, lng: coords.longitude });
+      },
+      (error) => {
+        setLocating(false);
+        showToast?.(error.code === error.PERMISSION_DENIED ? "Allow location access in your browser to use this." : "Could not get your location. Try again or select a map point.");
+      },
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 },
+    );
+  };
   const bg = darkMode ? G.surface : "#fff";
   const textPrimary = darkMode ? "#fff" : G.ink;
   const textSecondary = darkMode ? "rgba(255,255,255,0.5)" : G.ink2;
@@ -487,10 +521,15 @@ export default function SellModal({ darkMode, onClose, onPost, showToast }) {
                   style={inputStyle}
                   placeholder="e.g. Kampala, Entebbe..."
                   value={form.location}
-                  onChange={(e) =>
-                    setForm({ ...form, location: e.target.value })
-                  }
+                  onChange={(e) => {
+                    locationRequest.current += 1;
+                    setForm((current) => ({ ...current, location: e.target.value, latitude: null, longitude: null }));
+                  }}
                 />
+                <button type="button" onClick={useDeviceLocation} disabled={locating} style={{ marginTop: 8, padding: "8px 12px", borderRadius: 8, border: `1px solid ${borderColor}`, background: "transparent", color: textPrimary, cursor: locating ? "wait" : "pointer", fontFamily: "DM Sans,sans-serif" }}>
+                  {locating ? "Finding your location…" : "◎ Use my location"}
+                </button>
+                <div style={{ fontSize: 10, color: G.ink3, marginTop: 4, fontFamily: "DM Sans,sans-serif" }}>Place names © OpenStreetMap</div>
               </div>
               <div>
                 <label style={labelStyle}>
@@ -501,15 +540,13 @@ export default function SellModal({ darkMode, onClose, onPost, showToast }) {
                 </label>
                 <LocationPicker
                   value={
-                    form.latitude
+                    form.latitude !== null && form.longitude !== null
                       ? { lat: form.latitude, lng: form.longitude }
                       : null
                   }
-                  onChange={({ lat, lng }) =>
-                    setForm((f) => ({ ...f, latitude: lat, longitude: lng }))
-                  }
+                  onChange={selectCoordinates}
                 />
-                {form.latitude && (
+                {form.latitude !== null && form.longitude !== null && (
                   <div
                     style={{
                       fontSize: 11,

@@ -18,7 +18,7 @@
     },
     "android": {
       "package": "ug.co.alsell.marketplace",
-      "permissions": ["android.permission.INTERNET"],
+      "permissions": ["android.permission.INTERNET", "android.permission.ACCESS_COARSE_LOCATION", "android.permission.ACCESS_FINE_LOCATION"],
       "adaptiveIcon": {
         "backgroundColor": "#0D0D0D",
         "foregroundImage": "./assets/android-icon-foreground.png",
@@ -36,6 +36,12 @@
         "expo-image-picker",
         {
           "photosPermission": "AlSell uses your selected photos to create marketplace listings."
+        }
+      ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "AlSell uses your location when you choose to fill in the listing area."
         }
       ]
     ]

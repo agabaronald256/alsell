@@ -1,4 +1,13 @@
-import { MapContainer, TileLayer, Marker, useMapEvents } from "react-leaflet";
+import { useEffect } from "react";
+import { MapContainer, TileLayer, Marker, useMap, useMapEvents } from "react-leaflet";
+
+function Recenter({ value }) {
+  const map = useMap();
+  useEffect(() => {
+    if (value) map.setView([value.lat, value.lng], Math.max(map.getZoom(), 14));
+  }, [map, value?.lat, value?.lng]);
+  return null;
+}
 
 function ClickHandler({ onChange }) {
   useMapEvents({
@@ -22,6 +31,7 @@ export default function LocationPicker({ value, onChange }) {
         maxNativeZoom={19}
         maxZoom={19}
       />
+      <Recenter value={value} />
       <ClickHandler onChange={onChange} />
       {value && <Marker position={[value.lat, value.lng]} />}
     </MapContainer>

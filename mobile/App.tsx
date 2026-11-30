@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -16,6 +16,7 @@ import {
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import * as ImagePicker from 'expo-image-picker';
+import * as Location from 'expo-location';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { API_BASE, apiRequest, clearToken, readToken, readUser, saveToken, saveUser } from './src/api';
 
@@ -159,11 +160,13 @@ export default function App() {
   const [password, setPassword] = useState('');
   const [username, setUsername] = useState('');
   const [authBusy, setAuthBusy] = useState(false);
-  const [form, setForm] = useState({ title: '', description: '', price: '', category: 'electronics', condition: 'Used', location: 'Kampala' });
+  const [form, setForm] = useState({ title: '', description: '', price: '', category: 'electronics', condition: 'Used', location: 'Kampala', latitude: null as number | null, longitude: null as number | null });
+  const [locationBusy, setLocationBusy] = useState(false);
   const [photoUris, setPhotoUris] = useState<string[]>([]);
   const [photoUrls, setPhotoUrls] = useState<string[]>([]);
   const [sellBusy, setSellBusy] = useState(false);
   const [offerAmount, setOfferAmount] = useState('');
+  const locationRequest = useRef(0);
 
   const fetchSaved = useCallback(async (activeToken: string) => {
     try {
@@ -309,6 +312,33 @@ export default function App() {
     }
   };
 
+  const useDeviceLocation = async () => {
+    setLocationBusy(true);
+    const requestId = ++locationRequest.current;
+    try {
+      const permission = await Location.requestForegroundPermissionsAsync();
+      if (!permission.granted) {
+        Alert.alert('Location access needed', 'Allow AlSell to access your location while using the app to fill in the nearest area.');
+        return;
+      }
+      const position = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
+      const { latitude, longitude } = position.coords;
+      setForm((current) => ({ ...current, latitude, longitude, location: `${latitude.toFixed(5)}, ${longitude.toFixed(5)}` }));
+      try {
+        const place = await apiRequest<{ location: string }>(`/location/reverse?latitude=${encodeURIComponent(latitude)}&longitude=${encodeURIComponent(longitude)}`);
+        if (requestId === locationRequest.current && place.location) {
+          setForm((current) => ({ ...current, location: place.location }));
+        }
+      } catch {
+        // Coordinates remain in the location field if a place name cannot be resolved.
+      }
+    } catch {
+      Alert.alert('Could not get your location', 'Check that location is turned on, or enter your area manually.');
+    } finally {
+      setLocationBusy(false);
+    }
+  };
+
   const createListing = async () => {
     if (!token) { setTab('account'); return; }
     if (!form.title.trim() || !form.price || !form.location.trim()) {
@@ -321,7 +351,7 @@ export default function App() {
         method: 'POST',
         body: JSON.stringify({ ...form, title: form.title.trim(), price: Number(form.price), location: form.location.trim(), photos: photoUrls }),
       }, token);
-      setForm({ title: '', description: '', price: '', category: 'electronics', condition: 'Used', location: 'Kampala' });
+      setForm({ title: '', description: '', price: '', category: 'electronics', condition: 'Used', location: 'Kampala', latitude: null, longitude: null });
       setPhotoUris([]);
       setPhotoUrls([]);
       setTab('explore');
@@ -406,6 +436,8 @@ export default function App() {
               photoUris={photoUris}
               photoUrls={photoUrls}
               busy={sellBusy}
+              locationBusy={locationBusy}
+              onUseDeviceLocation={useDeviceLocation}
               onChoosePhotos={choosePhotos}
               onPublish={createListing}
               onSignIn={() => setTab('account')}
@@ -530,12 +562,12 @@ function SavedScreen({ listings, loading, refreshing, onRefresh, onOpen, savedId
   />;
 }
 
-function SellScreen({ signedIn, form, setForm, photoUris, photoUrls, busy, onChoosePhotos, onPublish, onSignIn }: {
-  signedIn: boolean; form: { title: string; description: string; price: string; category: string; condition: string; location: string };
-  setForm: React.Dispatch<React.SetStateAction<{ title: string; description: string; price: string; category: string; condition: string; location: string }>>;
-  photoUris: string[]; photoUrls: string[]; busy: boolean; onChoosePhotos: () => void; onPublish: () => void; onSignIn: () => void;
+function SellScreen({ signedIn, form, setForm, photoUris, photoUrls, busy, locationBusy, onUseDeviceLocation, onChoosePhotos, onPublish, onSignIn }: {
+  signedIn: boolean; form: { title: string; description: string; price: string; category: string; condition: string; location: string; latitude: number | null; longitude: number | null };
+  setForm: React.Dispatch<React.SetStateAction<{ title: string; description: string; price: string; category: string; condition: string; location: string; latitude: number | null; longitude: number | null }>>;
+  photoUris: string[]; photoUrls: string[]; busy: boolean; locationBusy: boolean; onUseDeviceLocation: () => void; onChoosePhotos: () => void; onPublish: () => void; onSignIn: () => void;
 }) {
-  const update = (key: keyof typeof form, value: string) => setForm((current) => ({ ...current, [key]: value }));
+  const update = (key: 'title' | 'description' | 'price' | 'category' | 'condition', value: string) => setForm((current) => ({ ...current, [key]: value }));
   if (!signedIn) return <ScrollView contentContainerStyle={styles.pageContent}><ScreenHeader title="Sell on AlSell." subtitle="Reach buyers looking nearby." /><View style={styles.signInCard}><Text style={styles.cardTitle}>Your shop starts here</Text><Text style={styles.bodyCopy}>Sign in to publish a listing and manage it from your account.</Text><AppButton title="Sign in to continue" onPress={onSignIn} /></View></ScrollView>;
   return <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
     <ScrollView contentContainerStyle={styles.pageContent} keyboardShouldPersistTaps="handled">
@@ -553,7 +585,9 @@ function SellScreen({ signedIn, form, setForm, photoUris, photoUrls, busy, onCho
           <Text style={styles.fieldLabel}>CONDITION</Text>
           <View style={styles.conditionRow}>{['Brand new', 'Like new', 'Used'].map((value) => <Pressable key={value} onPress={() => update('condition', value)} style={[styles.conditionChip, form.condition === value && styles.conditionChipActive]}><Text style={[styles.conditionText, form.condition === value && styles.conditionTextActive]}>{value}</Text></Pressable>)}</View>
         </View>
-        <Field label="Location" value={form.location} onChangeText={(value) => update('location', value)} placeholder="Kampala" />
+        <Field label="Location" value={form.location} onChangeText={(value) => setForm((current) => ({ ...current, location: value, latitude: null, longitude: null }))} placeholder="Kampala" />
+        <AppButton title={locationBusy ? 'Finding your location…' : '◎ Use my location'} onPress={onUseDeviceLocation} secondary disabled={locationBusy} />
+        <Text style={styles.formFootnote}>Place names © OpenStreetMap</Text>
         <Field label="Description" value={form.description} onChangeText={(value) => update('description', value)} placeholder="Describe the item, its condition and any useful details…" multiline />
         <AppButton title={busy ? 'Working…' : 'Publish listing'} onPress={onPublish} disabled={busy} />
         <Text style={styles.formFootnote}>Listings are visible after publishing. Use original photos where possible.</Text>
