@@ -15,7 +15,7 @@ export default function Hero({ onSearch, searchQuery, setSearchQuery }) {
         <h1 style={{ fontSize: "clamp(32px,5vw,52px)", fontFamily: "'Clash Display','DM Sans',sans-serif", fontWeight: 700, color: "#fff", margin: "0 0 8px", letterSpacing: -1.5, lineHeight: 1.1 }}>
           Buy &amp; sell<br /><span style={{ color: G.gold }}>anything.</span>
         </h1>
-        <p style={{ fontSize: 15, color: "rgba(255,255,255,0.4)", margin: "0 0 28px", fontFamily: "DM Sans,sans-serif" }}>Thousands of listings near you, updated daily.</p>
+        <p style={{ fontSize: 15, color: "rgba(255,255,255,0.4)", margin: "0 0 28px", fontFamily: "DM Sans,sans-serif" }}>Millions of listings near you, updated daily.</p>
         <div style={{ maxWidth: 560, display: "flex", alignItems: "center", background: "rgba(255,255,255,0.06)", border: "1.5px solid rgba(201,168,76,0.3)", borderRadius: 12, padding: "0 6px 0 16px", height: 52, gap: 10 }}>
           <svg width="16" height="16" viewBox="0 0 14 14" fill="none">
             <circle cx="5.5" cy="5.5" r="4" stroke="rgba(255,255,255,0.3)" strokeWidth="1.5" />
