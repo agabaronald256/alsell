@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, Outlet } from 'react-router-dom';
 import useAuthStore, { ADMIN_ROLES } from './store/auth';
 import Login from './pages/Login';
@@ -5,25 +6,26 @@ import AuthBridge from './pages/AuthBridge';
 import AdminLayout from './components/AdminLayout';
 import SellerLayout from './components/SellerLayout';
 import BuyerLayout from './components/BuyerLayout';
-import Overview from './pages/Overview';
-import Users from './pages/Users';
-import UserDetail from './pages/UserDetail';
-import Listings from './pages/Listings';
-import Reports from './pages/Reports';
-import SellerOverview from './pages/seller/Overview';
-import SellerListings from './pages/seller/Listings';
-import SellerOffers from './pages/seller/Offers';
-import SellerReviews from './pages/seller/Reviews';
-import BuyerOverview from './pages/buyer/Overview';
-import BuyerOffers from './pages/buyer/Offers';
-import BuyerBids from './pages/buyer/Bids';
-import BuyerFavourites from './pages/buyer/Favourites';
-import AdminLog from './pages/AdminLog';
-import SellerAnalytics from './pages/seller/Analytics';
-import SellerBoosts from './pages/seller/Boosts';
-import SellerTrust from './pages/seller/Trust';
-import BuyerPurchases from './pages/buyer/Purchases';
-import BuyerReviewsGiven from './pages/buyer/ReviewsGiven';
+
+const Overview = lazy(() => import('./pages/Overview'));
+const Users = lazy(() => import('./pages/Users'));
+const UserDetail = lazy(() => import('./pages/UserDetail'));
+const Listings = lazy(() => import('./pages/Listings'));
+const Reports = lazy(() => import('./pages/Reports'));
+const SellerOverview = lazy(() => import('./pages/seller/Overview'));
+const SellerListings = lazy(() => import('./pages/seller/Listings'));
+const SellerOffers = lazy(() => import('./pages/seller/Offers'));
+const SellerReviews = lazy(() => import('./pages/seller/Reviews'));
+const BuyerOverview = lazy(() => import('./pages/buyer/Overview'));
+const BuyerOffers = lazy(() => import('./pages/buyer/Offers'));
+const BuyerBids = lazy(() => import('./pages/buyer/Bids'));
+const BuyerFavourites = lazy(() => import('./pages/buyer/Favourites'));
+const AdminLog = lazy(() => import('./pages/AdminLog'));
+const SellerAnalytics = lazy(() => import('./pages/seller/Analytics'));
+const SellerBoosts = lazy(() => import('./pages/seller/Boosts'));
+const SellerTrust = lazy(() => import('./pages/seller/Trust'));
+const BuyerPurchases = lazy(() => import('./pages/buyer/Purchases'));
+const BuyerReviewsGiven = lazy(() => import('./pages/buyer/ReviewsGiven'));
 
 function RequireAuth() {
   const user = useAuthStore(s => s.user);
@@ -38,10 +40,16 @@ function RequireAdmin() {
   return <Outlet />;
 }
 
+function RequireSuperAdmin() {
+  const user = useAuthStore(s => s.user);
+  if (user?.role !== 'superadmin') return <Navigate to={ADMIN_ROLES.includes(user?.role) ? '/admin/listings' : '/seller'} replace />;
+  return <Outlet />;
+}
+
 function HomeRedirect() {
   const user = useAuthStore(s => s.user);
   if (!user) return <Navigate to="/login" replace />;
-  if (ADMIN_ROLES.includes(user.role)) return <Navigate to="/admin/overview" replace />;
+  if (ADMIN_ROLES.includes(user.role)) return <Navigate to={user.role === 'superadmin' ? '/admin/overview' : '/admin/listings'} replace />;
   const canSell = useAuthStore.getState().canAccessSeller;
   if (canSell) return <Navigate to="/seller" replace />;
   return <Navigate to="/buyer" replace />;
@@ -52,6 +60,7 @@ export default function App() {
 
   return (
     <BrowserRouter basename={basename}>
+      <Suspense fallback={<div role="status" style={{ minHeight: '100vh', display: 'grid', placeItems: 'center', color: 'var(--text-muted)', background: 'var(--black)', fontFamily: 'var(--font-mono)', fontSize: 12 }}>Loading workspace…</div>}>
       <Routes>
         <Route path="/login" element={<Login />} />
         <Route path="/auth" element={<AuthBridge />} />
@@ -61,7 +70,9 @@ export default function App() {
           {/* Admin portal */}
           <Route element={<RequireAdmin />}>
             <Route element={<AdminLayout />}>
-              <Route path="/admin/overview" element={<Overview />} />
+              <Route element={<RequireSuperAdmin />}>
+                <Route path="/admin/overview" element={<Overview />} />
+              </Route>
               <Route path="/admin/users" element={<Users />} />
               <Route path="/admin/users/:id" element={<UserDetail />} />
               <Route path="/admin/listings" element={<Listings />} />
@@ -95,6 +106,7 @@ export default function App() {
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
+      </Suspense>
     </BrowserRouter>
   );
 }

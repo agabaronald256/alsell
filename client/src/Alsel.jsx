@@ -1,12 +1,4 @@
-import { useState, useEffect, useRef } from "react";
-import L from "leaflet";
-
-delete L.Icon.Default.prototype._getIconUrl;
-L.Icon.Default.mergeOptions({
-  iconRetinaUrl: "https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon-2x.png",
-  iconUrl: "https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon.png",
-  shadowUrl: "https://unpkg.com/leaflet@1.9.4/dist/images/marker-shadow.png",
-});
+import { lazy, Suspense, useState, useEffect, useRef } from "react";
 
 import { G, API, DASHBOARD_URL } from "./constants";
 import { authHeaders } from "./utils";
@@ -16,8 +8,8 @@ import Hero from "./components/Hero";
 import CategoryStrip from "./components/CategoryStrip";
 import FilterBar from "./components/FilterBar";
 import ListingGrid from "./components/ListingGrid";
-import ListingDetail from "./components/ListingDetail";
-import SellModal from "./components/SellModal";
+const ListingDetail = lazy(() => import("./components/ListingDetail"));
+const SellModal = lazy(() => import("./components/SellModal"));
 import SecurityCentre from "./components/SecurityCentre";
 import AuthModal from "./components/AuthModal";
 import NotificationsModal from "./components/NotificationsModal";
@@ -209,14 +201,14 @@ export default function Alsel() {
     } catch { showToast('Network error — please try again'); }
   };
 
-  const handlePost = async (form, sellMode, auctionForm) => {
+  const handlePost = async (form, sellMode, auctionForm, requestId) => {
     const token = localStorage.getItem("alsel_token");
     if (!token) { showToast("Please sign in"); setShowAuth(true); return; }
     try {
       const endpoint = sellMode === "auction" ? `${API}/auctions` : `${API}/listings`;
       const body = sellMode === "auction"
         ? { title: form.title, description: form.description, category: form.category, condition: form.condition, location: form.location, photos: form.photos||[], status: form.status, starting_price: Number(form.price), reserve_price: auctionForm.reserve_price ? Number(auctionForm.reserve_price) : null, duration_hours: auctionForm.duration_hours }
-        : { title: form.title, description: form.description, price: Number(form.price), category: form.category, condition: form.condition, location: form.location, latitude: form.latitude, longitude: form.longitude, photos: form.photos||[], status: form.status };
+        : { title: form.title, description: form.description, price: Number(form.price), category: form.category, condition: form.condition, location: form.location, latitude: form.latitude, longitude: form.longitude, photos: form.photos||[], status: form.status, request_id: requestId };
       const res = await fetch(endpoint, { method: "POST", headers: authHeaders(), body: JSON.stringify(body) });
       const data = await res.json();
       if (res.ok) {
@@ -248,6 +240,7 @@ export default function Alsel() {
       <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
 
       {selectedListing && !showSell && !showAuth && !activeChat && (
+        <Suspense fallback={<div role="status" style={{ position: "fixed", inset: 0, zIndex: 200, display: "grid", placeItems: "center", background: "rgba(0,0,0,.78)", color: "#fff" }}>Loading listing…</div>}>
         <div style={{ position: "fixed", inset: 0, zIndex: 200, overflowY: "auto" }}>
           <ListingDetail
             listing={selectedListing}
@@ -262,12 +255,15 @@ export default function Alsel() {
             showToast={showToast}
           />
         </div>
+        </Suspense>
       )}
 
       {showSell && (
+        <Suspense fallback={<div role="status" style={{ position: "fixed", inset: 0, zIndex: 200, display: "grid", placeItems: "center", background: "rgba(0,0,0,.78)", color: "#fff" }}>Preparing your listing…</div>}>
         <div style={{ position: "fixed", inset: 0, zIndex: 200, overflowY: "auto" }}>
           <SellModal darkMode={darkMode} onClose={() => setShowSell(false)} onPost={handlePost} showToast={showToast} />
         </div>
+        </Suspense>
       )}
 
       {showSecurity && (

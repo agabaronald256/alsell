@@ -26,7 +26,7 @@ export default function Login() {
       setStatus(status);
 
       if (ADMIN_ROLES.includes(data.user.role)) {
-        navigate('/admin/overview');
+        navigate(data.user.role === 'superadmin' ? '/admin/overview' : '/admin/listings');
       } else if (status.has_seller_activity) {
         navigate('/seller');
       } else {

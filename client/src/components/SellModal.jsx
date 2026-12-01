@@ -1,11 +1,18 @@
-import { useRef, useState } from "react";
+import { lazy, Suspense, useRef, useState } from "react";
 import { API, G, CATEGORIES } from "../constants";
 import { fmt, authHeaders } from "../utils";
-import LocationPicker from "./LocationPicker";
+const LocationPicker = lazy(() => import("./LocationPicker"));
+
+const createRequestId = () => globalThis.crypto?.randomUUID?.() || "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (char) => {
+  const random = Math.floor(Math.random() * 16);
+  return (char === "x" ? random : (random & 0x3) | 0x8).toString(16);
+});
 
 export default function SellModal({ darkMode, onClose, onPost, showToast }) {
   const [step, setStep] = useState(1);
   const [posting, setPosting] = useState(false);
+  const postingLock = useRef(false);
+  const requestId = useRef(createRequestId());
   const [sellMode, setSellMode] = useState("fixed");
   const [auctionForm, setAuctionForm] = useState({ duration_hours: 24, reserve_price: "" });
   const [form, setForm] = useState({
@@ -553,14 +560,16 @@ export default function SellModal({ darkMode, onClose, onPost, showToast }) {
                     (tap to place)
                   </span>
                 </label>
-                <LocationPicker
-                  value={
-                    form.latitude !== null && form.longitude !== null
-                      ? { lat: form.latitude, lng: form.longitude }
-                      : null
-                  }
-                  onChange={selectCoordinates}
-                />
+                <Suspense fallback={<div role="status" style={{ height: 200, display: "grid", placeItems: "center", borderRadius: 10, color: G.ink3, background: darkMode ? G.surface2 : G.cream }}>Loading map…</div>}>
+                  <LocationPicker
+                    value={
+                      form.latitude !== null && form.longitude !== null
+                        ? { lat: form.latitude, lng: form.longitude }
+                        : null
+                    }
+                    onChange={selectCoordinates}
+                  />
+                </Suspense>
                 {form.latitude !== null && form.longitude !== null && (
                   <div
                     style={{
@@ -750,15 +759,17 @@ export default function SellModal({ darkMode, onClose, onPost, showToast }) {
               <button
                 disabled={posting}
                 onClick={async () => {
+                  if (postingLock.current) return;
                   if (!form.condition) {
                     showToast("Choose the item condition before posting");
                     return;
                   }
+                  postingLock.current = true;
                   setPosting(true);
                   try {
-                    const posted = await onPost(form, sellMode, auctionForm);
+                    const posted = await onPost(form, sellMode, auctionForm, requestId.current);
                     if (posted) onClose();
-                  } finally { setPosting(false); }
+                  } finally { postingLock.current = false; setPosting(false); }
                 }}
                 style={{
                   flex: 2,

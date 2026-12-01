@@ -67,6 +67,7 @@ router.get('/listings', auth, async (req, res) => {
       params.push(status);
       where.push(`l.status=$${params.length}`);
     }
+    const countParams = [...params];
 
     let orderBy = 'l.created_at DESC';
     if (sort === 'most-offers') orderBy = 'offer_count DESC';
@@ -76,14 +77,13 @@ router.get('/listings', auth, async (req, res) => {
     const result = await db.query(`
       SELECT l.*,
         COUNT(DISTINCT o.id) as offer_count,
-        COUNT(DISTINCT f.id) as favourite_count,
+        (SELECT COUNT(*) FROM favourites f WHERE f.listing_id=l.id) as favourite_count,
         a.current_price as auction_current_price,
         a.ends_at as auction_ends_at,
         a.status as auction_status,
         (SELECT COUNT(*) FROM bids b LEFT JOIN auctions aa ON b.auction_id=aa.id WHERE aa.listing_id=l.id) as bid_count
       FROM listings l
       LEFT JOIN offers o ON l.id=o.listing_id
-      LEFT JOIN favourites f ON l.id=f.listing_id
       LEFT JOIN auctions a ON l.id=a.listing_id
       WHERE ${where.join(' AND ')}
       GROUP BY l.id, a.current_price, a.ends_at, a.status
@@ -91,7 +91,7 @@ router.get('/listings', auth, async (req, res) => {
       LIMIT $${params.length-1} OFFSET $${params.length}
     `, params);
 
-    const count = await db.query('SELECT COUNT(*) FROM listings WHERE user_id=$1', [req.user.id]);
+    const count = await db.query(`SELECT COUNT(*) FROM listings l WHERE ${where.join(' AND ')}`, countParams);
 
     res.json({
       listings: result.rows,

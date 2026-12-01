@@ -22,14 +22,15 @@ export default function SellerTrust() {
 
   const breakdown = trust?.breakdown || {};
   const factors = [
-    { label: 'Account age', value: breakdown.account_age_score, max: 20, icon: Clock, color: 'var(--blue)' },
+    { label: 'Account age', value: breakdown.age_score, max: 15, icon: Clock, color: 'var(--blue)' },
     { label: 'Verification', value: breakdown.verification_score, max: 15, icon: CheckCircle, color: 'var(--green)' },
-    { label: 'Listing quality', value: breakdown.listing_quality_score, max: 20, icon: ThumbsUp, color: 'var(--gold)' },
-    { label: 'Transaction history', value: breakdown.transaction_score, max: 25, icon: MessageSquare, color: 'var(--gold)' },
-    { label: 'Reviews received', value: breakdown.review_score, max: 20, icon: Star, color: 'var(--green)' },
+    { label: 'Seller activity', value: breakdown.activity_score, max: 20, icon: ThumbsUp, color: 'var(--gold)' },
+    { label: 'Offer response', value: breakdown.response_score, max: 10, icon: MessageSquare, color: 'var(--gold)' },
+    { label: 'Reviews received', value: breakdown.rating_score, max: 30, icon: Star, color: 'var(--green)' },
   ];
 
-  const levelColors = { low: 'var(--red)', medium: 'var(--gold)', high: 'var(--green)' };
+  const level = typeof trust?.level === 'object' ? trust.level : { level: trust?.level || 'Unknown', color: 'var(--text-muted)', icon: '·' };
+  const score = Math.min(Number(trust?.score) || 0, 90);
 
   return (
     <div style={{ padding: 28 }}>
@@ -40,16 +41,16 @@ export default function SellerTrust() {
 
       <div style={{ display: 'flex', gap: 20, marginBottom: 28, flexWrap: 'wrap' }}>
         <div style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 12, padding: 24, textAlign: 'center', minWidth: 200, flex: 1 }}>
-          <div style={{ fontSize: 48, fontWeight: 700, color: levelColors[trust?.level] || 'var(--text-primary)', fontFamily: 'var(--font-mono)', marginBottom: 4 }}>
+          <div style={{ fontSize: 48, fontWeight: 700, color: level.color, fontFamily: 'var(--font-mono)', marginBottom: 4 }}>
             {trust?.score ?? '—'}
           </div>
-          <div style={{ fontSize: 12, fontWeight: 600, color: levelColors[trust?.level] || 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 8 }}>
-            {trust?.level || 'Unknown'}
+          <div style={{ fontSize: 12, fontWeight: 600, color: level.color, textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 8 }}>
+            {level.icon} {level.level}
           </div>
           <div style={{ height: 6, background: 'var(--surface3)', borderRadius: 3, overflow: 'hidden' }}>
-            <div style={{ height: '100%', width: `${Math.min(trust?.score ?? 0, 100)}%`, background: levelColors[trust?.level] || 'var(--text-muted)', borderRadius: 3, transition: 'width 0.5s' }} />
+            <div style={{ height: '100%', width: `${(score / 90) * 100}%`, background: level.color, borderRadius: 3, transition: 'width 0.5s' }} />
           </div>
-          <div style={{ fontSize: 10, fontFamily: 'var(--font-mono)', color: 'var(--text-muted)', marginTop: 6 }}>out of 100</div>
+          <div style={{ fontSize: 10, fontFamily: 'var(--font-mono)', color: 'var(--text-muted)', marginTop: 6 }}>out of 90</div>
         </div>
       </div>
 

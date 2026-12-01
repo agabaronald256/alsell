@@ -52,6 +52,9 @@ CREATE TABLE IF NOT EXISTS listings (
 );
 
 ALTER TABLE listings ADD COLUMN IF NOT EXISTS is_showcase BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE listings ADD COLUMN IF NOT EXISTS request_id UUID;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_listings_user_request_id
+  ON listings (user_id, request_id) WHERE request_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_listings_active_showcase
   ON listings (status, is_showcase) WHERE is_showcase = true;
 

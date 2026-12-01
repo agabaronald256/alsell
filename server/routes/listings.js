@@ -141,7 +141,7 @@ router.get('/:id', async (req, res) => {
 
 // Create listing (protected)
 router.post('/', auth, async (req, res) => {
-  const { title, description, price, category, condition, location, latitude, longitude, photos } = req.body || {};
+  const { title, description, price, category, condition, location, latitude, longitude, photos, request_id } = req.body || {};
   const status = req.body?.status ?? 'active';
   const numericPrice = Number(price);
   const validConditions = ['Brand new', 'Like new', 'Used', 'For parts'];
@@ -159,16 +159,28 @@ router.post('/', auth, async (req, res) => {
     return res.status(400).json({ error: 'A location up to 120 characters is required' });
   if (photos !== undefined && (!Array.isArray(photos) || photos.length > 10 || photos.some(url => typeof url !== 'string')))
     return res.status(400).json({ error: 'A listing can have up to 10 photo URLs' });
+  if (request_id !== undefined && (typeof request_id !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(request_id)))
+    return res.status(400).json({ error: 'Listing request identifier is invalid' });
   const hasCoordinates = latitude !== undefined && latitude !== null || longitude !== undefined && longitude !== null;
   if (hasCoordinates && (!Number.isFinite(Number(latitude)) || Number(latitude) < -90 || Number(latitude) > 90 ||
       !Number.isFinite(Number(longitude)) || Number(longitude) < -180 || Number(longitude) > 180))
     return res.status(400).json({ error: 'Location coordinates are invalid' });
   try {
-    const result = await db.query(
-      `INSERT INTO listings (user_id, title, description, price, category, condition, location, latitude, longitude, photos, status)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING *`,
-      [req.user.id, title.trim(), description?.trim() || '', numericPrice, category.trim(), condition, location.trim(), latitude ?? null, longitude ?? null, photos || [], status]
-    );
+    const values = [req.user.id, title.trim(), description?.trim() || '', numericPrice, category.trim(), condition, location.trim(), latitude ?? null, longitude ?? null, photos || [], status];
+    const result = request_id
+      ? await db.query(
+          `INSERT INTO listings (user_id, title, description, price, category, condition, location, latitude, longitude, photos, status, request_id)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
+           ON CONFLICT (user_id, request_id) WHERE request_id IS NOT NULL
+           DO UPDATE SET request_id=EXCLUDED.request_id
+           RETURNING *`,
+          [...values, request_id]
+        )
+      : await db.query(
+          `INSERT INTO listings (user_id, title, description, price, category, condition, location, latitude, longitude, photos, status)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING *`,
+          values
+        );
     res.status(201).json(result.rows[0]);
   } catch (err) {
     res.status(500).json({ error: err.message });

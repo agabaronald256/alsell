@@ -6,6 +6,16 @@ export const API_BASE =
   process.env.EXPO_PUBLIC_API_URL ||
   (__DEV__ && metroHost ? `http://${metroHost}:3000/api` : 'https://alsel.netivon.com/api');
 
+const API_ORIGIN = API_BASE.replace(/\/api\/?$/, '');
+
+export function resolveImageUrl(value?: string | null) {
+  if (!value || typeof value !== 'string') return null;
+  const url = value.trim();
+  if (!url) return null;
+  if (/^(https?:)?\/\//i.test(url)) return url.startsWith('//') ? `https:${url}` : url;
+  return `${API_ORIGIN}/${url.replace(/^\//, '')}`;
+}
+
 export const TOKEN_KEY = 'alsell_access_token';
 export const USER_KEY = 'alsell_account';
 

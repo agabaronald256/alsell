@@ -18,7 +18,7 @@ import { StatusBar } from 'expo-status-bar';
 import * as ImagePicker from 'expo-image-picker';
 import * as Location from 'expo-location';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { API_BASE, apiRequest, clearToken, readToken, readUser, saveToken, saveUser } from './src/api';
+import { API_BASE, apiRequest, clearToken, readToken, readUser, resolveImageUrl, saveToken, saveUser } from './src/api';
 
 type User = { id: number | string; email: string; username: string; role: string };
 type Listing = {
@@ -76,6 +76,10 @@ const TABS: { id: Tab; label: string; icon: string }[] = [
 ];
 
 const formatUGX = (amount: number) => `UGX ${Number(amount || 0).toLocaleString('en-UG')}`;
+const createRequestId = () => 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (char) => {
+  const random = Math.floor(Math.random() * 16);
+  return (char === 'x' ? random : (random & 0x3) | 0x8).toString(16);
+});
 
 function AppButton({ title, onPress, secondary = false, disabled = false }: {
   title: string; onPress: () => void; secondary?: boolean; disabled?: boolean;
@@ -118,11 +122,13 @@ function Field({ label, value, onChangeText, placeholder, keyboardType, multilin
 function ListingTile({ listing, saved, onOpen, onSave }: {
   listing: Listing; saved: boolean; onOpen: () => void; onSave: () => void;
 }) {
-  const photo = listing.photos?.[0];
+  const photo = resolveImageUrl(listing.photos?.[0]);
+  const [imageFailed, setImageFailed] = useState(false);
+  useEffect(() => setImageFailed(false), [photo]);
   return (
     <Pressable onPress={onOpen} style={({ pressed }) => [styles.tile, pressed && styles.tilePressed]}>
       <View style={styles.tilePhotoWrap}>
-        {photo ? <Image source={{ uri: photo }} resizeMode="cover" style={styles.tilePhoto} /> : (
+        {photo && !imageFailed ? <Image source={{ uri: photo }} resizeMode="cover" style={styles.tilePhoto} onError={() => setImageFailed(true)} /> : (
           <View style={styles.photoEmpty}><Text style={styles.photoEmptyIcon}>✦</Text><Text style={styles.photoEmptyText}>AlSell</Text></View>
         )}
         <Pressable onPress={(event) => { event.stopPropagation(); onSave(); }} hitSlop={8} style={styles.heartButton} accessibilityLabel={saved ? 'Remove saved listing' : 'Save listing'}>
@@ -168,6 +174,8 @@ export default function App() {
   const [sellBusy, setSellBusy] = useState(false);
   const [offerAmount, setOfferAmount] = useState('');
   const locationRequest = useRef(0);
+  const listingSubmitLock = useRef(false);
+  const listingRequestId = useRef(createRequestId());
 
   const fetchSaved = useCallback(async (activeToken: string) => {
     try {
@@ -341,17 +349,20 @@ export default function App() {
   };
 
   const createListing = async () => {
+    if (listingSubmitLock.current) return;
     if (!token) { setTab('account'); return; }
     if (!form.title.trim() || !form.price || !form.location.trim() || !form.condition) {
       Alert.alert('Complete your listing', 'Enter a title, price and location, then choose the item condition.');
       return;
     }
+    listingSubmitLock.current = true;
     setSellBusy(true);
     try {
       const listing = await apiRequest<Listing>('/listings', {
         method: 'POST',
-        body: JSON.stringify({ ...form, title: form.title.trim(), price: Number(form.price), location: form.location.trim(), photos: photoUrls }),
+        body: JSON.stringify({ ...form, request_id: listingRequestId.current, title: form.title.trim(), price: Number(form.price), location: form.location.trim(), photos: photoUrls }),
       }, token);
+      listingRequestId.current = createRequestId();
       setForm({ title: '', description: '', price: '', category: 'electronics', condition: '', location: 'Kampala', status: 'active', latitude: null, longitude: null });
       setPhotoUris([]);
       setPhotoUrls([]);
@@ -365,6 +376,7 @@ export default function App() {
     } catch (createError) {
       Alert.alert('Could not publish listing', createError instanceof Error ? createError.message : 'Please try again.');
     } finally {
+      listingSubmitLock.current = false;
       setSellBusy(false);
     }
   };
@@ -638,11 +650,20 @@ function AccountScreen({ user, authMode, setAuthMode, email, setEmail, password,
 function ListingDetails({ listing, saved, onBack, onSave, offerAmount, setOfferAmount, onOffer }: {
   listing: Listing; saved: boolean; onBack: () => void; onSave: () => void; offerAmount: string; setOfferAmount: (value: string) => void; onOffer: () => void;
 }) {
-  const photo = listing.photos?.[0];
+  const photos = (listing.photos || []).map((photo) => resolveImageUrl(photo)).filter((photo): photo is string => Boolean(photo));
+  const [imageFailed, setImageFailed] = useState(false);
+  const [activePhoto, setActivePhoto] = useState(0);
   return <View style={styles.fill}>
     <View style={styles.detailTop}><Pressable onPress={onBack} style={styles.backButton}><Text style={styles.backText}>‹</Text><Text style={styles.backLabel}>Back to listings</Text></Pressable><Pressable onPress={onSave} style={styles.detailHeart}><Text style={[styles.heartText, saved && styles.heartActive]}>{saved ? '♥' : '♡'}</Text></Pressable></View>
-    <ScrollView contentContainerStyle={styles.detailContent}>
-      {photo ? <Image source={{ uri: photo }} resizeMode="cover" style={styles.detailPhoto} /> : <View style={[styles.detailPhoto, styles.photoEmpty]}><Text style={styles.photoEmptyIcon}>✦</Text></View>}
+      <ScrollView contentContainerStyle={styles.detailContent}>
+        {photos.length > 0 && !imageFailed ? (
+          <>
+            <ScrollView horizontal pagingEnabled showsHorizontalScrollIndicator={false} onMomentumScrollEnd={(event) => setActivePhoto(Math.round(event.nativeEvent.contentOffset.x / event.nativeEvent.layoutMeasurement.width))}>
+              {photos.map((photo, index) => <Image key={`${photo}-${index}`} source={{ uri: photo }} resizeMode="cover" style={styles.detailPhoto} onError={() => setImageFailed(true)} />)}
+            </ScrollView>
+            {photos.length > 1 && <View style={styles.galleryMeta}><Text style={styles.galleryCount}>{activePhoto + 1} / {photos.length}</Text><View style={styles.galleryDots}>{photos.map((_, index) => <View key={index} style={[styles.galleryDot, activePhoto === index && styles.galleryDotActive]} />)}</View></View>}
+          </>
+        ) : <View style={[styles.detailPhoto, styles.photoEmpty]}><Text style={styles.photoEmptyIcon}>✦</Text><Text style={styles.photoEmptyText}>Photo unavailable</Text></View>}
       <Text style={styles.detailPrice}>{formatUGX(listing.is_auction ? listing.auction_current_price || listing.price : listing.price)}</Text>
       <Text style={styles.detailTitle}>{listing.title}</Text>
       <View style={styles.detailBadges}><Text style={styles.badge}>{listing.condition || 'Available'}</Text><Text style={styles.badge}>⌖ {listing.location}</Text>{listing.is_verified && <Text style={styles.verifiedBadge}>Verified seller</Text>}</View>
@@ -764,6 +785,11 @@ const styles = StyleSheet.create({
   detailHeart: { width: 38, height: 38, backgroundColor: C.panel2, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
   detailContent: { paddingBottom: 32 },
   detailPhoto: { width: '100%', height: 300, backgroundColor: '#1C1C1C' },
+  galleryMeta: { paddingHorizontal: 18, paddingVertical: 8, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  galleryCount: { color: C.muted, fontSize: 11, fontWeight: '600' },
+  galleryDots: { flexDirection: 'row', gap: 5 },
+  galleryDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: '#555' },
+  galleryDotActive: { width: 16, backgroundColor: C.gold },
   detailPrice: { color: C.gold, fontSize: 26, fontWeight: '900', paddingHorizontal: 18, marginTop: 16 },
   detailTitle: { color: C.white, fontSize: 18, fontWeight: '700', paddingHorizontal: 18, marginTop: 4, lineHeight: 24 },
   detailBadges: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingHorizontal: 18, marginTop: 13 },

@@ -1,11 +1,22 @@
 import { useEffect } from "react";
+import L from "leaflet";
+import "leaflet/dist/leaflet.css";
 import { MapContainer, TileLayer, Marker, useMap, useMapEvents } from "react-leaflet";
+
+delete L.Icon.Default.prototype._getIconUrl;
+L.Icon.Default.mergeOptions({
+  iconRetinaUrl: "https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon-2x.png",
+  iconUrl: "https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon.png",
+  shadowUrl: "https://unpkg.com/leaflet@1.9.4/dist/images/marker-shadow.png",
+});
 
 function Recenter({ value }) {
   const map = useMap();
+  const lat = value?.lat;
+  const lng = value?.lng;
   useEffect(() => {
-    if (value) map.setView([value.lat, value.lng], Math.max(map.getZoom(), 14));
-  }, [map, value?.lat, value?.lng]);
+    if (lat != null && lng != null) map.setView([lat, lng], Math.max(map.getZoom(), 14));
+  }, [map, lat, lng]);
   return null;
 }
 

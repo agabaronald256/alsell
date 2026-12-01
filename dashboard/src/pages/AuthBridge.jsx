@@ -25,7 +25,7 @@ export default function AuthBridge() {
         setStatus(status);
 
         if (ADMIN_ROLES.includes(status.role)) {
-          navigate('/admin/overview', { replace: true });
+          navigate(status.role === 'superadmin' ? '/admin/overview' : '/admin/listings', { replace: true });
         } else if (status.has_seller_activity) {
           navigate('/seller', { replace: true });
         } else {
