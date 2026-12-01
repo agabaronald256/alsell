@@ -50,6 +50,8 @@ export default function SellerListings() {
             style={{ background: 'var(--surface2)', border: '1px solid var(--border)', borderRadius: 6, padding: '4px 8px', fontSize: 11, color: 'var(--text-primary)', cursor: 'pointer', outline: 'none', fontFamily: 'var(--font-mono)' }}>
             <option value="">All</option>
             <option value="active">Active</option>
+            <option value="draft">Draft</option>
+            <option value="pending">Pending review</option>
             <option value="sold">Sold</option>
             <option value="paused">Paused</option>
             <option value="reserved">Reserved</option>
@@ -75,6 +77,8 @@ export default function SellerListings() {
               <div style={{ display: 'flex', gap: 4 }}>
                 {l.status === 'active' && <button onClick={() => handleStatusChange(l.id, 'paused')} style={{ fontSize: 10, background: 'var(--surface3)', border: 'none', borderRadius: 5, padding: '2px 7px', color: 'var(--text-muted)', cursor: 'pointer' }}>Pause</button>}
                 {l.status === 'paused' && <button onClick={() => handleStatusChange(l.id, 'active')} style={{ fontSize: 10, background: 'var(--green-dim)', border: 'none', borderRadius: 5, padding: '2px 7px', color: 'var(--green)', cursor: 'pointer' }}>Activate</button>}
+                {l.status === 'draft' && <button onClick={() => handleStatusChange(l.id, 'active')} style={{ fontSize: 10, background: 'var(--green-dim)', border: 'none', borderRadius: 5, padding: '2px 7px', color: 'var(--green)', cursor: 'pointer' }}>Publish</button>}
+                {l.status === 'pending' && <button onClick={() => handleStatusChange(l.id, 'draft')} style={{ fontSize: 10, background: 'var(--surface3)', border: 'none', borderRadius: 5, padding: '2px 7px', color: 'var(--text-muted)', cursor: 'pointer' }}>Withdraw</button>}
                 {l.status !== 'removed' && <button onClick={() => setEditingListing(l)} style={{ fontSize: 10, background: 'var(--gold-dim)', border: 'none', borderRadius: 5, padding: '2px 7px', color: 'var(--gold)', cursor: 'pointer' }}>Edit</button>}
               </div>
             </div>

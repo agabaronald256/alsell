@@ -12,12 +12,13 @@ export default function SellModal({ darkMode, onClose, onPost, showToast }) {
     title: "",
     category: "electronics",
     price: "",
-    condition: "Brand new",
+    condition: "",
     location: "",
     description: "",
     latitude: null,
     longitude: null,
     photos: [],
+    status: "active",
   });
   const [locating, setLocating] = useState(false);
   const locationRequest = useRef(0);
@@ -371,6 +372,20 @@ export default function SellModal({ darkMode, onClose, onPost, showToast }) {
                 </select>
               </div>
               <div>
+                <label style={labelStyle}>Item condition <span style={{ color: "#D97D66" }}>*</span></label>
+                <select
+                  required
+                  style={{ ...inputStyle, cursor: "pointer" }}
+                  value={form.condition}
+                  onChange={(e) => setForm((current) => ({ ...current, condition: e.target.value }))}
+                >
+                  <option value="" disabled>Choose condition</option>
+                  {["Brand new", "Like new", "Used", "For parts"].map((condition) => (
+                    <option key={condition} value={condition}>{condition}</option>
+                  ))}
+                </select>
+              </div>
+              <div>
                 <label style={labelStyle}>Description</label>
                 <div className="sm-gen-wrap" style={{ position: "relative" }}>
                   <textarea
@@ -631,7 +646,22 @@ export default function SellModal({ darkMode, onClose, onPost, showToast }) {
                 <strong style={{ color: textPrimary }}>
                   {form.title || "Untitled"}
                 </strong>{" "}
-                will go live immediately.
+                {form.status === "active" ? "will go live immediately." : form.status === "pending" ? "will be sent for AlSell review." : "will be saved privately as a draft."}
+              </div>
+              <div style={{ textAlign: "left", marginBottom: 18 }}>
+                <label style={labelStyle}>Listing status</label>
+                <select
+                  value={form.status}
+                  onChange={(e) => setForm((current) => ({ ...current, status: e.target.value }))}
+                  style={{ ...inputStyle, cursor: "pointer" }}
+                >
+                  <option value="active">Publish now</option>
+                  <option value="pending">Submit for review</option>
+                  <option value="draft">Save as draft</option>
+                </select>
+                <div style={{ fontSize: 11, color: textSecondary, marginTop: 6, fontFamily: "DM Sans,sans-serif" }}>
+                  {form.status === "active" ? "Buyers can see this listing as soon as it is posted." : form.status === "pending" ? "Only you can see it until AlSell reviews and approves it." : "Only you can see it. You can edit it and publish it later."}
+                </div>
               </div>
               <div
                 style={{
@@ -694,7 +724,13 @@ export default function SellModal({ darkMode, onClose, onPost, showToast }) {
             )}
             {step < 3 ? (
               <button
-                onClick={() => setStep(step + 1)}
+                onClick={() => {
+                  if (step === 1 && !form.condition) {
+                    showToast("Choose the item condition before continuing");
+                    return;
+                  }
+                  setStep(step + 1);
+                }}
                 style={{
                   flex: 2,
                   background: G.gold,
@@ -714,6 +750,10 @@ export default function SellModal({ darkMode, onClose, onPost, showToast }) {
               <button
                 disabled={posting}
                 onClick={async () => {
+                  if (!form.condition) {
+                    showToast("Choose the item condition before posting");
+                    return;
+                  }
                   setPosting(true);
                   try {
                     const posted = await onPost(form, sellMode, auctionForm);

@@ -40,7 +40,15 @@ export default function DashboardEditForm({ listing, onSave, onCancel }) {
       <div>
         <label style={labelStyle}>Status</label>
         <div style={{ display: 'flex', gap: 6 }}>
-          {(listing.status === 'reserved' ? ['reserved', 'active', 'paused', 'sold'] : ['active', 'paused', 'sold']).map(s => (
+          {(listing.status === 'pending'
+            ? ['pending', 'draft']
+            : listing.status === 'draft'
+              ? ['draft', 'pending', 'active']
+              : listing.is_auction
+                ? ['active', 'pending', 'draft']
+                : listing.status === 'reserved'
+                  ? ['reserved', 'active', 'paused', 'sold']
+                  : ['active', 'paused', 'sold', 'pending', 'draft']).map(s => (
             <button key={s} onClick={() => setForm(f => ({ ...f, status: s }))}
               disabled={s === 'reserved'}
               style={{ flex: 1, padding: '7px', borderRadius: 8, border: `1px solid ${form.status === s ? 'var(--gold)' : 'var(--border)'}`, background: form.status === s ? 'var(--gold-dim)' : 'transparent', color: form.status === s ? 'var(--gold)' : 'var(--text-muted)', fontSize: 12, cursor: s === 'reserved' ? 'not-allowed' : 'pointer', fontFamily: 'var(--font-sans)', textTransform: 'capitalize' }}>

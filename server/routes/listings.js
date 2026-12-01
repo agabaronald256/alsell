@@ -142,6 +142,7 @@ router.get('/:id', async (req, res) => {
 // Create listing (protected)
 router.post('/', auth, async (req, res) => {
   const { title, description, price, category, condition, location, latitude, longitude, photos } = req.body || {};
+  const status = req.body?.status ?? 'active';
   const numericPrice = Number(price);
   const validConditions = ['Brand new', 'Like new', 'Used', 'For parts'];
   if (typeof title !== 'string' || !title.trim() || title.trim().length > 120 ||
@@ -150,8 +151,10 @@ router.post('/', auth, async (req, res) => {
     return res.status(400).json({ error: 'A title, category and positive price are required' });
   if (description !== undefined && (typeof description !== 'string' || description.length > 5000))
     return res.status(400).json({ error: 'Description must be 5000 characters or fewer' });
-  if (condition !== undefined && !validConditions.includes(condition))
+  if (!validConditions.includes(condition))
     return res.status(400).json({ error: 'Choose a valid item condition' });
+  if (!['active', 'pending', 'draft'].includes(status))
+    return res.status(400).json({ error: 'Choose Publish now, Submit for review or Save as draft' });
   if (typeof location !== 'string' || !location.trim() || location.trim().length > 120)
     return res.status(400).json({ error: 'A location up to 120 characters is required' });
   if (photos !== undefined && (!Array.isArray(photos) || photos.length > 10 || photos.some(url => typeof url !== 'string')))
@@ -163,8 +166,8 @@ router.post('/', auth, async (req, res) => {
   try {
     const result = await db.query(
       `INSERT INTO listings (user_id, title, description, price, category, condition, location, latitude, longitude, photos, status)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'active') RETURNING *`,
-      [req.user.id, title.trim(), description?.trim() || '', numericPrice, category.trim(), condition || 'Used', location.trim(), latitude ?? null, longitude ?? null, photos || []]
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING *`,
+      [req.user.id, title.trim(), description?.trim() || '', numericPrice, category.trim(), condition, location.trim(), latitude ?? null, longitude ?? null, photos || [], status]
     );
     res.status(201).json(result.rows[0]);
   } catch (err) {
@@ -175,9 +178,9 @@ router.post('/', auth, async (req, res) => {
 // Update listing (protected, owner only)
 router.patch('/:id', auth, async (req, res) => {
   const body = req.body || {};
-  const allowedStatuses = ['active', 'paused', 'sold'];
+  const allowedStatuses = ['active', 'paused', 'sold', 'pending', 'draft'];
   if (body.status !== undefined && ![...allowedStatuses, 'reserved', 'removed'].includes(body.status))
-    return res.status(400).json({ error: 'Status must be active, paused or sold' });
+    return res.status(400).json({ error: 'Choose a valid listing status' });
   if (body.price !== undefined && (!Number.isFinite(Number(body.price)) || Number(body.price) <= 0))
     return res.status(400).json({ error: 'Price must be greater than zero' });
   if (body.title !== undefined && (typeof body.title !== 'string' || !body.title.trim() || body.title.trim().length > 120))
@@ -211,6 +214,10 @@ router.patch('/:id', auth, async (req, res) => {
     if (!check.rows.length) { await client.query('ROLLBACK'); return res.status(404).json({ error: 'Listing not found' }); }
     const current = check.rows[0];
     if (String(current.user_id) !== String(req.user.id)) { await client.query('ROLLBACK'); return res.status(403).json({ error: 'You can only edit your own listings' }); }
+    if (current.status === 'pending' && body.status === 'active') {
+      await client.query('ROLLBACK');
+      return res.status(409).json({ error: 'A pending listing must be approved by AlSell before publishing' });
+    }
     if (current.status === 'removed') { await client.query('ROLLBACK'); return res.status(409).json({ error: 'This listing was removed and cannot be edited' }); }
     if (body.status === 'removed' && current.status !== 'removed') {
       await client.query('ROLLBACK');
@@ -220,9 +227,20 @@ router.patch('/:id', auth, async (req, res) => {
       await client.query('ROLLBACK');
       return res.status(400).json({ error: 'Reserved status is set by an accepted offer' });
     }
-    if (current.is_auction && (body.price !== undefined || body.status !== undefined)) {
+    if (current.is_auction && body.price !== undefined) {
       await client.query('ROLLBACK');
-      return res.status(400).json({ error: 'Auction price and status are managed by the auction' });
+      return res.status(400).json({ error: 'Auction price is managed by the auction' });
+    }
+    if (current.is_auction && body.status !== undefined && !['active', 'pending', 'draft'].includes(body.status)) {
+      await client.query('ROLLBACK');
+      return res.status(400).json({ error: 'Auctions can only be published, submitted for review or saved as drafts' });
+    }
+    if (current.is_auction && ['pending', 'draft'].includes(body.status) && current.status === 'active') {
+      const bids = await client.query('SELECT COUNT(*) FROM bids b JOIN auctions a ON a.id=b.auction_id WHERE a.listing_id=$1', [req.params.id]);
+      if (Number(bids.rows[0].count) > 0) {
+        await client.query('ROLLBACK');
+        return res.status(409).json({ error: 'An auction with bids cannot be moved to review or draft' });
+      }
     }
     if (body.status && body.status !== current.status && current.status === 'sold') {
       await client.query('ROLLBACK');
@@ -247,6 +265,9 @@ router.patch('/:id', auth, async (req, res) => {
        body.category ?? null, body.photos ?? null, body.latitude ?? null,
        body.longitude ?? null, req.params.id]
     );
+    if (current.is_auction && body.status !== undefined) {
+      await client.query('UPDATE auctions SET status=$1 WHERE listing_id=$2', [body.status, req.params.id]);
+    }
     if (body.status === 'sold') {
       const affected = await client.query(
         `UPDATE offers SET status='declined', updated_at=NOW()

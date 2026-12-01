@@ -215,14 +215,14 @@ export default function Alsel() {
     try {
       const endpoint = sellMode === "auction" ? `${API}/auctions` : `${API}/listings`;
       const body = sellMode === "auction"
-        ? { title: form.title, description: form.description, category: form.category, condition: form.condition, location: form.location, photos: form.photos||[], starting_price: Number(form.price), reserve_price: auctionForm.reserve_price ? Number(auctionForm.reserve_price) : null, duration_hours: auctionForm.duration_hours }
-        : { title: form.title, description: form.description, price: Number(form.price), category: form.category, condition: form.condition, location: form.location, latitude: form.latitude, longitude: form.longitude, photos: form.photos||[] };
+        ? { title: form.title, description: form.description, category: form.category, condition: form.condition, location: form.location, photos: form.photos||[], status: form.status, starting_price: Number(form.price), reserve_price: auctionForm.reserve_price ? Number(auctionForm.reserve_price) : null, duration_hours: auctionForm.duration_hours }
+        : { title: form.title, description: form.description, price: Number(form.price), category: form.category, condition: form.condition, location: form.location, latitude: form.latitude, longitude: form.longitude, photos: form.photos||[], status: form.status };
       const res = await fetch(endpoint, { method: "POST", headers: authHeaders(), body: JSON.stringify(body) });
       const data = await res.json();
       if (res.ok) {
         const newListing = sellMode === "auction" ? data.listing : data;
-        setListings(prev => [newListing, ...prev]);
-        showToast(sellMode === "auction" ? "Auction started!" : "Listing posted!");
+        if (newListing.status === "active") setListings(prev => [newListing, ...prev]);
+        showToast(newListing.status === "draft" ? "Draft saved" : newListing.status === "pending" ? "Listing submitted for review" : sellMode === "auction" ? "Auction started!" : "Listing posted!");
         return true;
       } else showToast(data.error || "Failed to post");
     } catch { showToast("Network error"); }

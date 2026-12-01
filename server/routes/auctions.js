@@ -68,6 +68,7 @@ router.get('/:auction_id/bids', async (req, res) => {
 router.post('/', auth, async (req, res) => {
   const { title, description, category, condition, location, latitude, longitude, photos,
           starting_price, reserve_price, duration_hours } = req.body;
+  const listingStatus = req.body?.status ?? 'active';
   const startingPrice = Number(starting_price);
   const reservePrice = reserve_price === '' || reserve_price == null ? null : Number(reserve_price);
   const duration = Number(duration_hours);
@@ -79,8 +80,10 @@ router.post('/', auth, async (req, res) => {
   if (typeof category !== 'string' || !category.trim() || category.trim().length > 80 ||
       typeof location !== 'string' || !location.trim() || location.trim().length > 120)
     return res.status(400).json({ error: 'A category and location are required' });
-  if (condition !== undefined && !validConditions.includes(condition))
+  if (!validConditions.includes(condition))
     return res.status(400).json({ error: 'Choose a valid item condition' });
+  if (!['active', 'pending', 'draft'].includes(listingStatus))
+    return res.status(400).json({ error: 'Choose Publish now, Submit for review or Save as draft' });
   if (reservePrice !== null && (!validPrice(reservePrice) || reservePrice < startingPrice))
     return res.status(400).json({ error: 'Reserve price must be at least the starting price' });
   if (![1, 6, 12, 24, 48, 72, 168].includes(duration))
@@ -96,14 +99,14 @@ router.post('/', auth, async (req, res) => {
     await client.query('BEGIN');
     const listing = await client.query(
       `INSERT INTO listings (user_id, title, description, category, condition, location, latitude, longitude, photos, price, status, is_auction)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'active',true) RETURNING *`,
-      [req.user.id, title.trim(), description?.trim() || '', category.trim(), condition || 'Used', location.trim(), latitude ?? null, longitude ?? null, photos, startingPrice]
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,true) RETURNING *`,
+      [req.user.id, title.trim(), description?.trim() || '', category.trim(), condition, location.trim(), latitude ?? null, longitude ?? null, photos, startingPrice, listingStatus]
     );
     const ends_at = new Date(Date.now() + duration * 60 * 60 * 1000);
     const auction = await client.query(
-      `INSERT INTO auctions (listing_id, starting_price, reserve_price, current_price, ends_at)
-       VALUES ($1,$2,$3,$4,$5) RETURNING *`,
-      [listing.rows[0].id, startingPrice, reservePrice, startingPrice, ends_at]
+      `INSERT INTO auctions (listing_id, starting_price, reserve_price, current_price, ends_at, status)
+       VALUES ($1,$2,$3,$4,$5,$6) RETURNING *`,
+      [listing.rows[0].id, startingPrice, reservePrice, startingPrice, ends_at, listingStatus]
     );
     await client.query('COMMIT');
     res.status(201).json({ listing: listing.rows[0], auction: auction.rows[0] });

@@ -29,6 +29,7 @@ type Listing = {
   category: string;
   condition?: string;
   location: string;
+  status?: string;
   photos?: string[];
   created_at?: string;
   seller?: string;
@@ -160,7 +161,7 @@ export default function App() {
   const [password, setPassword] = useState('');
   const [username, setUsername] = useState('');
   const [authBusy, setAuthBusy] = useState(false);
-  const [form, setForm] = useState({ title: '', description: '', price: '', category: 'electronics', condition: 'Used', location: 'Kampala', latitude: null as number | null, longitude: null as number | null });
+  const [form, setForm] = useState({ title: '', description: '', price: '', category: 'electronics', condition: '', location: 'Kampala', status: 'active', latitude: null as number | null, longitude: null as number | null });
   const [locationBusy, setLocationBusy] = useState(false);
   const [photoUris, setPhotoUris] = useState<string[]>([]);
   const [photoUrls, setPhotoUrls] = useState<string[]>([]);
@@ -341,8 +342,8 @@ export default function App() {
 
   const createListing = async () => {
     if (!token) { setTab('account'); return; }
-    if (!form.title.trim() || !form.price || !form.location.trim()) {
-      Alert.alert('Add the basics', 'Enter a title, price and location for your listing.');
+    if (!form.title.trim() || !form.price || !form.location.trim() || !form.condition) {
+      Alert.alert('Complete your listing', 'Enter a title, price and location, then choose the item condition.');
       return;
     }
     setSellBusy(true);
@@ -351,14 +352,16 @@ export default function App() {
         method: 'POST',
         body: JSON.stringify({ ...form, title: form.title.trim(), price: Number(form.price), location: form.location.trim(), photos: photoUrls }),
       }, token);
-      setForm({ title: '', description: '', price: '', category: 'electronics', condition: 'Used', location: 'Kampala', latitude: null, longitude: null });
+      setForm({ title: '', description: '', price: '', category: 'electronics', condition: '', location: 'Kampala', status: 'active', latitude: null, longitude: null });
       setPhotoUris([]);
       setPhotoUrls([]);
       setTab('explore');
       setCategory('all');
       setSearch('');
-      setSelected(listing);
-      Alert.alert('Listing published', 'Your item is now visible in the AlSell marketplace.');
+      setSelected(listing.status === 'active' ? listing : null);
+      if (listing.status === 'draft') Alert.alert('Draft saved', 'Only you can see this listing. You can edit and publish it later from your seller dashboard.');
+      else if (listing.status === 'pending') Alert.alert('Submitted for review', 'Only you can see this listing until AlSell reviews and approves it.');
+      else Alert.alert('Listing published', 'Your item is now visible in the AlSell marketplace.');
     } catch (createError) {
       Alert.alert('Could not publish listing', createError instanceof Error ? createError.message : 'Please try again.');
     } finally {
@@ -563,11 +566,11 @@ function SavedScreen({ listings, loading, refreshing, onRefresh, onOpen, savedId
 }
 
 function SellScreen({ signedIn, form, setForm, photoUris, photoUrls, busy, locationBusy, onUseDeviceLocation, onChoosePhotos, onPublish, onSignIn }: {
-  signedIn: boolean; form: { title: string; description: string; price: string; category: string; condition: string; location: string; latitude: number | null; longitude: number | null };
-  setForm: React.Dispatch<React.SetStateAction<{ title: string; description: string; price: string; category: string; condition: string; location: string; latitude: number | null; longitude: number | null }>>;
+  signedIn: boolean; form: { title: string; description: string; price: string; category: string; condition: string; location: string; status: string; latitude: number | null; longitude: number | null };
+  setForm: React.Dispatch<React.SetStateAction<{ title: string; description: string; price: string; category: string; condition: string; location: string; status: string; latitude: number | null; longitude: number | null }>>;
   photoUris: string[]; photoUrls: string[]; busy: boolean; locationBusy: boolean; onUseDeviceLocation: () => void; onChoosePhotos: () => void; onPublish: () => void; onSignIn: () => void;
 }) {
-  const update = (key: 'title' | 'description' | 'price' | 'category' | 'condition', value: string) => setForm((current) => ({ ...current, [key]: value }));
+  const update = (key: 'title' | 'description' | 'price' | 'category' | 'condition' | 'status', value: string) => setForm((current) => ({ ...current, [key]: value }));
   if (!signedIn) return <ScrollView contentContainerStyle={styles.pageContent}><ScreenHeader title="Sell on AlSell." subtitle="Reach buyers looking nearby." /><View style={styles.signInCard}><Text style={styles.cardTitle}>Your shop starts here</Text><Text style={styles.bodyCopy}>Sign in to publish a listing and manage it from your account.</Text><AppButton title="Sign in to continue" onPress={onSignIn} /></View></ScrollView>;
   return <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
     <ScrollView contentContainerStyle={styles.pageContent} keyboardShouldPersistTaps="handled">
@@ -582,14 +585,23 @@ function SellScreen({ signedIn, form, setForm, photoUris, photoUrls, busy, locat
         <Field label="Price · UGX" value={form.price} onChangeText={(value) => update('price', value.replace(/[^\d]/g, ''))} placeholder="450000" keyboardType="numeric" />
         <Field label="Category" value={form.category} onChangeText={(value) => update('category', value)} placeholder="electronics, fashion, cars…" />
         <View style={styles.fieldWrap}>
-          <Text style={styles.fieldLabel}>CONDITION</Text>
-          <View style={styles.conditionRow}>{['Brand new', 'Like new', 'Used'].map((value) => <Pressable key={value} onPress={() => update('condition', value)} style={[styles.conditionChip, form.condition === value && styles.conditionChipActive]}><Text style={[styles.conditionText, form.condition === value && styles.conditionTextActive]}>{value}</Text></Pressable>)}</View>
+          <Text style={styles.fieldLabel}>ITEM CONDITION *</Text>
+          <View style={styles.conditionRow}>{['Brand new', 'Like new', 'Used', 'For parts'].map((value) => <Pressable key={value} accessibilityRole="button" accessibilityState={{ selected: form.condition === value }} onPress={() => update('condition', value)} style={[styles.conditionChip, form.condition === value && styles.conditionChipActive]}><Text style={[styles.conditionText, form.condition === value && styles.conditionTextActive]}>{value}</Text></Pressable>)}</View>
+        </View>
+        <View style={styles.fieldWrap}>
+          <Text style={styles.fieldLabel}>LISTING STATUS</Text>
+          <View style={styles.conditionRow}>{[
+            { value: 'active', label: 'Publish now' },
+            { value: 'pending', label: 'Submit for review' },
+            { value: 'draft', label: 'Save as draft' },
+          ].map((option) => <Pressable key={option.value} accessibilityRole="button" accessibilityState={{ selected: form.status === option.value }} onPress={() => update('status', option.value)} style={[styles.conditionChip, form.status === option.value && styles.conditionChipActive]}><Text style={[styles.conditionText, form.status === option.value && styles.conditionTextActive]}>{option.label}</Text></Pressable>)}</View>
+          <Text style={styles.formFootnote}>{form.status === 'active' ? 'Visible to buyers after publishing.' : form.status === 'pending' ? 'Private until AlSell review is complete.' : 'Private draft; publish it later from your seller dashboard.'}</Text>
         </View>
         <Field label="Location" value={form.location} onChangeText={(value) => setForm((current) => ({ ...current, location: value, latitude: null, longitude: null }))} placeholder="Kampala" />
         <AppButton title={locationBusy ? 'Finding your location…' : '◎ Use my location'} onPress={onUseDeviceLocation} secondary disabled={locationBusy} />
         <Text style={styles.formFootnote}>Place names © OpenStreetMap</Text>
         <Field label="Description" value={form.description} onChangeText={(value) => update('description', value)} placeholder="Describe the item, its condition and any useful details…" multiline />
-        <AppButton title={busy ? 'Working…' : 'Publish listing'} onPress={onPublish} disabled={busy} />
+        <AppButton title={busy ? 'Working…' : form.status === 'draft' ? 'Save as draft' : form.status === 'pending' ? 'Submit for review' : 'Publish listing'} onPress={onPublish} disabled={busy} />
         <Text style={styles.formFootnote}>Listings are visible after publishing. Use original photos where possible.</Text>
       </View>
     </ScrollView>

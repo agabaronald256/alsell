@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback } from 'react';
-import { Search, Trash2, Star } from 'lucide-react';
+import { Search, Trash2, Star, Check } from 'lucide-react';
 import { format } from 'date-fns';
 import api from '../lib/api';
 import Pagination from '../components/Pagination';
@@ -44,6 +44,14 @@ export default function Listings() {
     } catch (err) { toast.error(err.error || 'Failed'); }
   };
 
+  const handleApprove = async (id) => {
+    try {
+      await api.patch(`/admin/listings/${id}/approve`, {});
+      toast.success('Listing approved and published');
+      load();
+    } catch (err) { toast.error(err.error || 'Could not approve listing'); }
+  };
+
   const handleFeature = async (id, current) => {
     try {
       await api.patch(`/admin/listings/${id}/feature`, { featured: !current });
@@ -56,6 +64,7 @@ export default function Listings() {
     if (s === 'active') return { bg: 'var(--green-dim)', color: 'var(--green)' };
     if (s === 'sold') return { bg: 'var(--blue-dim)', color: 'var(--blue)' };
     if (s === 'removed') return { bg: 'var(--red-dim)', color: 'var(--red)' };
+    if (s === 'pending') return { bg: 'var(--gold-dim)', color: 'var(--gold)' };
     return { bg: 'var(--surface3)', color: 'var(--text-muted)' };
   };
 
@@ -78,6 +87,8 @@ export default function Listings() {
           style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 9, padding: '0 12px', height: 38, fontSize: 13, color: 'var(--text-primary)', cursor: 'pointer', outline: 'none' }}>
           <option value="">All status</option>
           <option value="active">Active</option>
+          <option value="pending">Pending review</option>
+          <option value="draft">Draft</option>
           <option value="sold">Sold</option>
           <option value="removed">Removed</option>
           <option value="paused">Paused</option>
@@ -127,6 +138,10 @@ export default function Listings() {
                     <td style={{ padding: '12px 14px', fontSize: 11, fontFamily: 'var(--font-mono)', color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>{format(new Date(l.created_at), 'MMM d, yyyy')}</td>
                     <td style={{ padding: '12px 14px' }}>
                       <div style={{ display: 'flex', gap: 6 }}>
+                        {l.status === 'pending' && <button onClick={() => handleApprove(l.id)}
+                          style={{ background: 'var(--green-dim)', border: 'none', borderRadius: 6, padding: '5px 8px', cursor: 'pointer', color: 'var(--green)', display: 'flex', alignItems: 'center', gap: 4, fontSize: 11 }}>
+                          <Check size={11} /> Approve
+                        </button>}
                         <button onClick={() => handleFeature(l.id, l.is_featured)}
                           style={{ background: l.is_featured ? 'var(--gold-dim)' : 'var(--surface3)', border: 'none', borderRadius: 6, padding: '5px 8px', cursor: 'pointer', color: l.is_featured ? 'var(--gold)' : 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: 4, fontSize: 11 }}>
                           <Star size={11} /> {l.is_featured ? 'Unfeature' : 'Feature'}

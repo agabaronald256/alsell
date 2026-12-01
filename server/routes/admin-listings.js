@@ -60,6 +60,53 @@ router.get('/', auth, isStaff, async (req, res) => {
   }
 });
 
+// Approve a seller-submitted listing for public display
+router.patch('/:id/approve', auth, isModerator, async (req, res) => {
+  const client = await db.connect();
+  try {
+    await client.query('BEGIN');
+    const result = await client.query(
+      'SELECT id, user_id, title, status, is_auction FROM listings WHERE id=$1 FOR UPDATE',
+      [req.params.id]
+    );
+    const listing = result.rows[0];
+    if (!listing) {
+      await client.query('ROLLBACK');
+      return res.status(404).json({ error: 'Listing not found' });
+    }
+    if (listing.status !== 'pending') {
+      await client.query('ROLLBACK');
+      return res.status(409).json({ error: 'Only pending listings can be approved' });
+    }
+
+    await client.query("UPDATE listings SET status='active' WHERE id=$1", [req.params.id]);
+    if (listing.is_auction) {
+      await client.query(
+        `UPDATE auctions SET status='active', ends_at=NOW() + (ends_at - created_at)
+         WHERE listing_id=$1 AND status='pending'`,
+        [req.params.id]
+      );
+    }
+    await client.query(
+      `INSERT INTO notifications (user_id, type, message)
+       VALUES ($1, 'listing_approved', $2)`,
+      [listing.user_id, `Your listing "${listing.title}" has been approved and is now live.`]
+    );
+    await client.query(
+      `INSERT INTO admin_log (admin_id, action, details)
+       VALUES ($1, 'approve_listing', $2)`,
+      [req.user.id, JSON.stringify({ listing_id: req.params.id })]
+    );
+    await client.query('COMMIT');
+    res.json({ message: 'Listing approved', listing_id: Number(req.params.id), status: 'active' });
+  } catch (err) {
+    await client.query('ROLLBACK');
+    res.status(500).json({ error: err.message });
+  } finally {
+    client.release();
+  }
+});
+
 // Remove listing
 router.patch('/:id/remove', auth, isModerator, async (req, res) => {
   const { reason } = req.body;
