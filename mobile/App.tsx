@@ -12,6 +12,7 @@ import {
   StyleSheet,
   Text,
   TextInput,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
@@ -650,16 +651,29 @@ function AccountScreen({ user, authMode, setAuthMode, email, setEmail, password,
 function ListingDetails({ listing, saved, onBack, onSave, offerAmount, setOfferAmount, onOffer }: {
   listing: Listing; saved: boolean; onBack: () => void; onSave: () => void; offerAmount: string; setOfferAmount: (value: string) => void; onOffer: () => void;
 }) {
+  const { width: screenWidth } = useWindowDimensions();
   const photos = (listing.photos || []).map((photo) => resolveImageUrl(photo)).filter((photo): photo is string => Boolean(photo));
-  const [imageFailed, setImageFailed] = useState(false);
+  const [failedPhotos, setFailedPhotos] = useState<string[]>([]);
   const [activePhoto, setActivePhoto] = useState(0);
+  useEffect(() => {
+    setFailedPhotos([]);
+    setActivePhoto(0);
+  }, [listing.id]);
   return <View style={styles.fill}>
     <View style={styles.detailTop}><Pressable onPress={onBack} style={styles.backButton}><Text style={styles.backText}>‹</Text><Text style={styles.backLabel}>Back to listings</Text></Pressable><Pressable onPress={onSave} style={styles.detailHeart}><Text style={[styles.heartText, saved && styles.heartActive]}>{saved ? '♥' : '♡'}</Text></Pressable></View>
       <ScrollView contentContainerStyle={styles.detailContent}>
-        {photos.length > 0 && !imageFailed ? (
+        {photos.length > 0 ? (
           <>
             <ScrollView horizontal pagingEnabled showsHorizontalScrollIndicator={false} onMomentumScrollEnd={(event) => setActivePhoto(Math.round(event.nativeEvent.contentOffset.x / event.nativeEvent.layoutMeasurement.width))}>
-              {photos.map((photo, index) => <Image key={`${photo}-${index}`} source={{ uri: photo }} resizeMode="cover" style={styles.detailPhoto} onError={() => setImageFailed(true)} />)}
+              {photos.map((photo, index) => (
+                <View key={`${photo}-${index}`} style={{ width: screenWidth, height: 300 }}>
+                  {failedPhotos.includes(photo) ? (
+                    <View style={[styles.detailPhoto, styles.photoEmpty, { width: screenWidth }]}><Text style={styles.photoEmptyIcon}>✦</Text><Text style={styles.photoEmptyText}>Photo unavailable</Text></View>
+                  ) : (
+                    <Image source={{ uri: photo }} resizeMode="cover" style={[styles.detailPhoto, { width: screenWidth }]} onError={() => setFailedPhotos((current) => current.includes(photo) ? current : [...current, photo])} />
+                  )}
+                </View>
+              ))}
             </ScrollView>
             {photos.length > 1 && <View style={styles.galleryMeta}><Text style={styles.galleryCount}>{activePhoto + 1} / {photos.length}</Text><View style={styles.galleryDots}>{photos.map((_, index) => <View key={index} style={[styles.galleryDot, activePhoto === index && styles.galleryDotActive]} />)}</View></View>}
           </>
