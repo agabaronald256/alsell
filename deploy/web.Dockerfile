@@ -18,8 +18,10 @@ RUN npm ci
 COPY dashboard/ ./
 ARG VITE_API_URL=/api
 ARG VITE_BASE_PATH=/dashboard/
+ARG VITE_CLIENT_URL=https://alsel.netivon.com
 ENV VITE_API_URL=${VITE_API_URL} \
-    VITE_BASE_PATH=${VITE_BASE_PATH}
+    VITE_BASE_PATH=${VITE_BASE_PATH} \
+    VITE_CLIENT_URL=${VITE_CLIENT_URL}
 RUN npm run build
 
 FROM nginx:1.29-alpine

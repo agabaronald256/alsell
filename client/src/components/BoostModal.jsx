@@ -88,7 +88,7 @@ export default function BoostModal({ listing, darkMode, onClose, onBoosted, show
               </button>
               {credits === 0 && (
                 <div style={{ fontSize: 12, color: textSecondary, textAlign: "center", fontFamily: "DM Sans,sans-serif" }}>
-                  You've used all your free credits. More credits coming in Phase 5 with payments.
+                  No boost credits are available. Boost purchases are not available yet.
                 </div>
               )}
             </div>

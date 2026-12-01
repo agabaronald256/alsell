@@ -6,7 +6,7 @@ import toast from 'react-hot-toast';
 import NavItem from './NavItem';
 import ShowcaseNotice from './ShowcaseNotice';
 
-const CLIENT_URL = import.meta.env.VITE_CLIENT_URL || 'https://alsell.vercel.app';
+const CLIENT_URL = import.meta.env.VITE_CLIENT_URL || 'https://alsel.netivon.com';
 
 export default function BuyerLayout() {
   const { user, logout, canAccessSeller } = useAuthStore();
