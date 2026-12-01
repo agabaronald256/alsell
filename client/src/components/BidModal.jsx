@@ -3,7 +3,7 @@ import { G } from '../constants';
 import { fmt, authHeaders, timeAgo } from '../utils';
 import { API } from '../constants';
 
-export default function BidModal({ listing, auction, darkMode, onClose, user, onBidPlaced }) {
+export default function BidModal({ listing, auction, darkMode, onClose, onAuthRequired, user, onBidPlaced }) {
   const [bids, setBids] = useState([]);
   const [amount, setAmount] = useState(Number(auction.current_price) + 50000);
   const [submitting, setSubmitting] = useState(false);
@@ -37,6 +37,12 @@ export default function BidModal({ listing, auction, darkMode, onClose, user, on
   }, [auction.current_price]);
 
   const placeBid = async () => {
+    const token = localStorage.getItem('alsel_token');
+    if (!token) {
+      setError('Sign in again to place your bid.');
+      onAuthRequired?.();
+      return;
+    }
     setError(""); setSubmitting(true);
     try {
       const res = await fetch(`${API}/auctions/${auction.id}/bid`, {
@@ -48,6 +54,11 @@ export default function BidModal({ listing, auction, darkMode, onClose, user, on
         setBids(prev => [{ id: Date.now(), bidder_name: user.username, amount, created_at: new Date() }, ...prev]);
         setAmount(amount + 50000);
         onBidPlaced && onBidPlaced(data);
+      } else if (res.status === 401) {
+        localStorage.removeItem('alsel_token');
+        localStorage.removeItem('alsel_user');
+        setError('Your sign-in expired. Sign in again to continue.');
+        onAuthRequired?.();
       } else setError(data.error || "Failed to place bid");
     } catch { setError("Network error"); }
     finally { setSubmitting(false); }

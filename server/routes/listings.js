@@ -280,7 +280,7 @@ router.patch('/:id', auth, async (req, res) => {
     if (current.is_auction && body.status !== undefined) {
       await client.query('UPDATE auctions SET status=$1 WHERE listing_id=$2', [body.status, req.params.id]);
     }
-    if (body.status === 'sold') {
+    if (body.status === 'sold' && current.status !== 'sold') {
       const affected = await client.query(
         `UPDATE offers SET status='declined', updated_at=NOW()
          WHERE status IN ('pending','countered')
@@ -293,6 +293,33 @@ router.patch('/:id', auth, async (req, res) => {
         await client.query(
           `INSERT INTO notifications (user_id, type, message) VALUES ($1, 'offer_declined', $2)`,
           [offer.buyer_id, `The listing "${current.title}" was marked sold.`]
+        );
+      }
+      const accepted = await client.query(
+        `SELECT DISTINCT o.id, o.buyer_id, o.bundle_id, COALESCE(bundle.title, l.title) AS deal_title
+         FROM offers o
+         JOIN listings l ON l.id=o.listing_id
+         LEFT JOIN bundles bundle ON bundle.id=o.bundle_id
+         WHERE o.status='accepted' AND (
+           o.listing_id=$1 OR o.bundle_id IN (
+             SELECT bi.bundle_id FROM bundle_items bi WHERE bi.listing_id=$1
+           )
+         )`,
+        [req.params.id]
+      );
+      for (const offer of accepted.rows) {
+        if (offer.bundle_id) {
+          const remaining = await client.query(
+            `SELECT COUNT(*) FROM bundle_items bi
+             JOIN listings item ON item.id=bi.listing_id
+             WHERE bi.bundle_id=$1 AND item.status <> 'sold'`,
+            [offer.bundle_id]
+          );
+          if (Number(remaining.rows[0].count) > 0) continue;
+        }
+        await client.query(
+          `INSERT INTO notifications (user_id, type, message) VALUES ($1, 'sale_completed', $2)`,
+          [offer.buyer_id, `The seller confirmed the handover for "${offer.deal_title}". You can now leave a review in Purchase History.`]
         );
       }
     } else if (['active', 'paused'].includes(body.status) && current.status === 'reserved') {

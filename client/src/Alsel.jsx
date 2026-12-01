@@ -59,7 +59,13 @@ export default function Alsel() {
   const toastTimer = useRef(null);
   const [unreadCount, setUnreadCount] = useState(0);
   const [user, setUser] = useState(() => {
-    try { return JSON.parse(localStorage.getItem("alsel_user")); }
+    try {
+      if (!localStorage.getItem("alsel_token")) {
+        localStorage.removeItem("alsel_user");
+        return null;
+      }
+      return JSON.parse(localStorage.getItem("alsel_user"));
+    }
     catch { return null; }
   });
 

@@ -27,6 +27,7 @@ export default function NotificationsModal({ darkMode, onClose }) {
   const typeIcon = (t) => {
     if (t === "new_offer") return "◎";
     if (t === "offer_accepted") return "✓";
+    if (t === "sale_completed") return "✓";
     if (t === "offer_declined") return "×";
     if (t === "offer_countered") return "↺";
     if (t === "new_review") return "★";

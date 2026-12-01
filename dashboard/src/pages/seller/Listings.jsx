@@ -7,17 +7,17 @@ import toast from 'react-hot-toast';
 export default function SellerListings() {
   const [listings, setListings] = useState([]);
   const [listingPages, setListingPages] = useState(1);
-  const [filter, setFilter] = useState('');
+  const [filter, setFilter] = useState(() => new URLSearchParams(window.location.search).get('status') || '');
   const [page, setPage] = useState(1);
   const [editingListing, setEditingListing] = useState(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
   const [reload, setReload] = useState(0);
   const [removingId, setRemovingId] = useState(null);
+  const [updatingId, setUpdatingId] = useState(null);
 
   useEffect(() => {
     let cancelled = false;
-    setLoading(true);
     const load = async () => {
       try {
         const query = new URLSearchParams({ page: String(page) });
@@ -50,12 +50,19 @@ export default function SellerListings() {
   };
 
   const handleStatusChange = async (id, status) => {
+    setUpdatingId(id);
     try {
       await api.patch(`/listings/${id}`, { status });
       setLoading(true);
       setReload((value) => value + 1);
       toast.success('Listing updated');
     } catch { toast.error('Failed to update listing'); }
+    finally { setUpdatingId(null); }
+  };
+
+  const markSold = (listing) => {
+    const confirmed = window.confirm(`Confirm that payment and handover for “${listing.title}” are complete. This will close the listing and notify the buyer.`);
+    if (confirmed) handleStatusChange(listing.id, 'sold');
   };
 
   const filtered = listings;
@@ -107,10 +114,11 @@ export default function SellerListings() {
             <div style={{ display: 'flex', flexDirection: 'column', gap: 4, alignItems: 'flex-end' }}>
               <span style={{ fontSize: 10, fontWeight: 600, padding: '2px 7px', borderRadius: 20, background: l.status === 'active' ? 'var(--green-dim)' : l.status === 'sold' ? 'var(--blue-dim)' : 'var(--surface3)', color: l.status === 'active' ? 'var(--green)' : l.status === 'sold' ? 'var(--blue)' : 'var(--text-muted)', fontFamily: 'var(--font-mono)' }}>{l.status}</span>
               <div style={{ display: 'flex', gap: 4 }}>
-                {l.status === 'active' && <button onClick={() => handleStatusChange(l.id, 'paused')} style={{ fontSize: 10, background: 'var(--surface3)', border: 'none', borderRadius: 5, padding: '2px 7px', color: 'var(--text-muted)', cursor: 'pointer' }}>Pause</button>}
+                {l.status === 'active' && <button disabled={updatingId === l.id} onClick={() => handleStatusChange(l.id, 'paused')} style={{ fontSize: 10, background: 'var(--surface3)', border: 'none', borderRadius: 5, padding: '2px 7px', color: 'var(--text-muted)', cursor: 'pointer' }}>Pause</button>}
                 {l.status === 'paused' && <button onClick={() => handleStatusChange(l.id, 'active')} style={{ fontSize: 10, background: 'var(--green-dim)', border: 'none', borderRadius: 5, padding: '2px 7px', color: 'var(--green)', cursor: 'pointer' }}>Activate</button>}
                 {l.status === 'draft' && <button onClick={() => handleStatusChange(l.id, 'active')} style={{ fontSize: 10, background: 'var(--green-dim)', border: 'none', borderRadius: 5, padding: '2px 7px', color: 'var(--green)', cursor: 'pointer' }}>Publish</button>}
                 {l.status === 'pending' && <button onClick={() => handleStatusChange(l.id, 'draft')} style={{ fontSize: 10, background: 'var(--surface3)', border: 'none', borderRadius: 5, padding: '2px 7px', color: 'var(--text-muted)', cursor: 'pointer' }}>Withdraw</button>}
+                {l.status === 'reserved' && <button type="button" disabled={updatingId === l.id} onClick={() => markSold(l)} style={{ fontSize: 10, background: 'var(--green-dim)', border: 'none', borderRadius: 5, padding: '4px 8px', color: 'var(--green)', cursor: updatingId === l.id ? 'wait' : 'pointer', opacity: updatingId === l.id ? .65 : 1 }}>{updatingId === l.id ? 'Updating…' : 'Mark sold'}</button>}
                 {l.status !== 'removed' && <button onClick={() => setEditingListing(l)} style={{ fontSize: 10, background: 'var(--gold-dim)', border: 'none', borderRadius: 5, padding: '2px 7px', color: 'var(--gold)', cursor: 'pointer' }}>Edit</button>}
                 {!['removed', 'reserved', 'sold'].includes(l.status) && <button type="button" disabled={removingId === l.id} onClick={() => handleRemove(l)} style={{ fontSize: 10, background: 'var(--red-dim)', border: 'none', borderRadius: 5, padding: '2px 7px', color: 'var(--red)', cursor: removingId === l.id ? 'wait' : 'pointer', opacity: removingId === l.id ? .65 : 1 }}>{removingId === l.id ? 'Removing…' : 'Remove'}</button>}
               </div>

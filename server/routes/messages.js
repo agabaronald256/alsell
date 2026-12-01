@@ -6,8 +6,9 @@ const auth = require('../middleware/auth');
 router.get('/:offer_id', auth, async (req, res) => {
   try {
     const offer = await db.query(
-      `SELECT o.*, l.user_id as seller_id
+      `SELECT o.*, COALESCE(l.user_id, b.seller_id) as seller_id
        FROM offers o LEFT JOIN listings l ON o.listing_id = l.id
+       LEFT JOIN bundles b ON b.id = o.bundle_id
        WHERE o.id=$1`,
       [req.params.offer_id]
     );
@@ -38,8 +39,9 @@ router.post('/', auth, async (req, res) => {
   if (messageBody.length > 2000) return res.status(400).json({ error: 'Message must be 2000 characters or fewer' });
   try {
     const offer = await db.query(
-      `SELECT o.buyer_id, l.user_id AS seller_id
-       FROM offers o JOIN listings l ON l.id=o.listing_id
+      `SELECT o.buyer_id, COALESCE(l.user_id, b.seller_id) AS seller_id
+       FROM offers o LEFT JOIN listings l ON l.id=o.listing_id
+       LEFT JOIN bundles b ON b.id=o.bundle_id
        WHERE o.id=$1`,
       [Number(offer_id)]
     );

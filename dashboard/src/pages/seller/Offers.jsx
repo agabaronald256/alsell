@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import api from '../../lib/api';
 import Pagination from '../../components/Pagination';
+import DealChatModal from '../../components/DealChatModal';
+import { Link } from 'react-router-dom';
 import toast from 'react-hot-toast';
 
 export default function SellerOffers() {
@@ -9,6 +11,7 @@ export default function SellerOffers() {
   const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
   const [actingOn, setActingOn] = useState(null);
+  const [chatOffer, setChatOffer] = useState(null);
 
   useEffect(() => {
     const load = async () => {
@@ -65,10 +68,18 @@ export default function SellerOffers() {
                 <button disabled={actingOn === o.id} onClick={() => counter(o)} style={{ flex: 1, background: 'var(--gold-dim)', border: 'none', borderRadius: 6, padding: '7px', fontSize: 12, color: 'var(--gold)', cursor: 'pointer', fontWeight: 600 }}>Counter</button>
               </div>
             )}
+            {o.status === 'accepted' && <div style={{ marginTop: 10, padding: '11px 13px', border: '1px solid var(--green-dim)', borderRadius: 9, color: 'var(--text-secondary)', background: 'var(--green-dim)', fontSize: 12, lineHeight: 1.5 }}>
+              <strong style={{ color: 'var(--green)' }}>Offer accepted.</strong> Message the buyer to confirm the item and agree on payment and handover. Once the exchange is complete, mark the reserved listing sold.
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 9 }}>
+                <button type="button" onClick={() => setChatOffer(o)} style={{ padding: '6px 10px', border: '1px solid var(--border2)', borderRadius: 7, color: 'var(--text-primary)', background: 'var(--surface2)', fontSize: 11 }}>Message buyer</button>
+                <Link to="/seller/listings?status=reserved" style={{ padding: '6px 10px', border: '1px solid var(--border2)', borderRadius: 7, color: 'var(--text-primary)', background: 'var(--surface2)', fontSize: 11 }}>View reserved listing</Link>
+              </div>
+            </div>}
           </div>
         ))}
         <Pagination page={page} pages={pages} onPageChange={setPage} />
       </div>
+      {chatOffer && <DealChatModal offer={chatOffer} onClose={() => setChatOffer(null)} />}
     </div>
   );
 }

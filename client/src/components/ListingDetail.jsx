@@ -167,14 +167,14 @@ export default function ListingDetail({ listing, darkMode, onClose, isFaved, onF
                 <div style={{ fontSize: 12, color: textSecondary, fontFamily: "DM Sans,sans-serif", marginTop: 2 }}>{auction.bid_count || 0} bids · started at {fmt(auction.starting_price)}</div>
               </div>
               {auction.status === 'active' && new Date(auction.ends_at) > new Date() ? (
-                <button onClick={() => { if (!user) { onAuthRequired(); return; } setShowBidModal(true); }}
+                <button onClick={() => { if (!user || !localStorage.getItem('alsel_token')) { onAuthRequired(); return; } setShowBidModal(true); }}
                   style={{ width: "100%", background: G.gold, color: G.black, border: "none", borderRadius: 10, padding: "13px", fontSize: 14, fontWeight: 700, cursor: "pointer", fontFamily: "DM Sans,sans-serif" }}>⏱ Place a bid</button>
               ) : (
                 <div style={{ padding: 12, borderRadius: 10, background: darkMode ? G.surface2 : G.cream, color: textSecondary, fontSize: 13, textAlign: 'center' }}>Auction ended</div>
               )}
               {showBidModal && (
                 <div style={{ position: "fixed", inset: 0, zIndex: 300, overflowY: "auto" }}>
-                  <BidModal listing={listing} auction={auction} darkMode={darkMode} onClose={() => setShowBidModal(false)} user={user}
+                  <BidModal listing={listing} auction={auction} darkMode={darkMode} onClose={() => setShowBidModal(false)} onAuthRequired={() => { setShowBidModal(false); onAuthRequired(); }} user={user}
                     onBidPlaced={(updated) => setAuction(prev => ({...prev, current_price: updated.current_price, bid_count: (prev.bid_count||0)+1}))} />
                 </div>
               )}

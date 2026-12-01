@@ -79,9 +79,17 @@ export default function OffersModal({ darkMode, onClose, user, onOpenChat, showT
                 <div style={{ fontSize: 12, color: textSecondary, fontFamily: "DM Sans,sans-serif", marginBottom: 10 }}>
                   {isSeller ? `Buyer: ${o.buyer_name}` : `Asking: ${fmt(o.listing_price)}`} · {timeAgo(o.created_at)}
                 </div>
+                {o.status === "accepted" && (
+                  <div style={{ marginBottom: 10, padding: "10px 12px", border: `1px solid ${G.green}44`, borderRadius: 9, background: darkMode ? "rgba(61,214,140,0.08)" : G.greenBg, color: textSecondary, fontSize: 12, lineHeight: 1.5 }}>
+                    <strong style={{ color: G.green }}>Next step:</strong> {isSeller
+                      ? "Chat with the buyer to confirm the item and agree on payment and handover. After the exchange, mark the listing sold in Seller workspace."
+                      : "Chat with the seller to confirm the item and agree on payment and pickup or delivery. After handover, the seller marks it sold and it appears in your Purchase History."}
+                    <div style={{ marginTop: 4, fontSize: 11 }}>Payment and handover are arranged directly between you and the other party.</div>
+                  </div>
+                )}
                 <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
                   <button onClick={() => onOpenChat(o)}
-                    style={{ background: "transparent", border: `1px solid ${borderColor}`, borderRadius: 8, padding: "6px 14px", fontSize: 12, color: textSecondary, cursor: "pointer", fontFamily: "DM Sans,sans-serif" }}>💬 Chat</button>
+                    style={{ background: "transparent", border: `1px solid ${borderColor}`, borderRadius: 8, padding: "6px 14px", fontSize: 12, color: textSecondary, cursor: "pointer", fontFamily: "DM Sans,sans-serif" }}>💬 {o.status === "accepted" ? (isSeller ? "Chat with buyer" : "Chat with seller") : "Chat"}</button>
                   {isSeller && o.status === "pending" && (
                     <>
                       <button disabled={actingOn === o.id} onClick={() => handleAction(o.id, "accept")}
