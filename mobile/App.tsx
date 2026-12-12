@@ -19,7 +19,7 @@ import { StatusBar } from 'expo-status-bar';
 import * as ImagePicker from 'expo-image-picker';
 import * as Location from 'expo-location';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { API_BASE, apiRequest, clearToken, readToken, readUser, resolveImageUrl, saveToken, saveUser } from './src/api';
+import { API_BASE, apiRequest, clearToken, listingPhotos, readToken, readUser, resolveImageUrl, saveToken, saveUser } from './src/api';
 
 type User = { id: number | string; email: string; username: string; role: string };
 type Listing = {
@@ -31,7 +31,7 @@ type Listing = {
   condition?: string;
   location: string;
   status?: string;
-  photos?: string[];
+  photos?: string[] | string;
   created_at?: string;
   seller?: string;
   user_id?: number | string;
@@ -239,6 +239,13 @@ export default function App() {
 
   const savedIds = useMemo(() => new Set(saved.map((item) => String(item.id))), [saved]);
 
+  const openListing = useCallback((listing: Listing) => {
+    setSelected(listing);
+    apiRequest<Listing>(`/listings/${listing.id}`)
+      .then((details) => setSelected((current) => current && String(current.id) === String(listing.id) ? { ...current, ...details } : current))
+      .catch(() => {});
+  }, []);
+
   const toggleSave = async (listing: Listing) => {
     if (!token) {
       Alert.alert('Sign in to save', 'Create an AlSell account or sign in to keep listings you like.', [
@@ -427,7 +434,7 @@ export default function App() {
               onSearch={() => setSearch(searchInput)}
               onRefresh={() => loadListings(true)}
               savedIds={savedIds}
-              onOpen={setSelected}
+              onOpen={openListing}
               onSave={toggleSave}
             />
           )}
@@ -437,7 +444,7 @@ export default function App() {
               loading={loading}
               refreshing={refreshing}
               onRefresh={() => loadListings(true)}
-              onOpen={setSelected}
+              onOpen={openListing}
               savedIds={savedIds}
               onSave={toggleSave}
               signedIn={Boolean(user)}
@@ -652,13 +659,14 @@ function ListingDetails({ listing, saved, onBack, onSave, offerAmount, setOfferA
   listing: Listing; saved: boolean; onBack: () => void; onSave: () => void; offerAmount: string; setOfferAmount: (value: string) => void; onOffer: () => void;
 }) {
   const { width: screenWidth } = useWindowDimensions();
-  const photos = (listing.photos || []).map((photo) => resolveImageUrl(photo)).filter((photo): photo is string => Boolean(photo));
+  const photos = listingPhotos(listing.photos);
+  const photosKey = photos.join('|');
   const [failedPhotos, setFailedPhotos] = useState<string[]>([]);
   const [activePhoto, setActivePhoto] = useState(0);
   useEffect(() => {
     setFailedPhotos([]);
     setActivePhoto(0);
-  }, [listing.id]);
+  }, [listing.id, photosKey]);
   return <View style={styles.fill}>
     <View style={styles.detailTop}><Pressable onPress={onBack} style={styles.backButton}><Text style={styles.backText}>‹</Text><Text style={styles.backLabel}>Back to listings</Text></Pressable><Pressable onPress={onSave} style={styles.detailHeart}><Text style={[styles.heartText, saved && styles.heartActive]}>{saved ? '♥' : '♡'}</Text></Pressable></View>
       <ScrollView contentContainerStyle={styles.detailContent}>

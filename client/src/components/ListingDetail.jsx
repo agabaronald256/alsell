@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { G } from '../constants';
+import { G, listingPhotos } from '../constants';
 import { fmt, conditionColor, timeAgo } from '../utils';
 import { API } from '../constants';
 import { authHeaders } from '../utils';
@@ -23,6 +23,9 @@ export default function ListingDetail({ listing, darkMode, onClose, isFaved, onF
   const [submittingReview, setSubmittingReview] = useState(false);
   const [showBoost, setShowBoost] = useState(false);
   const [showEdit, setShowEdit] = useState(false);
+  const [failedPhoto, setFailedPhoto] = useState(false);
+  const photos = listingPhotos(listing.photos);
+  const photosKey = photos.join("|");
 
   useEffect(() => {
     if (listing.is_auction) {
@@ -33,6 +36,12 @@ export default function ListingDetail({ listing, darkMode, onClose, isFaved, onF
   }, [listing.id, listing.is_auction]);
   useEffect(() => {
     setPhotoIndex(0);
+    setFailedPhoto(false);
+  }, [listing.id, photosKey]);
+  useEffect(() => {
+    setFailedPhoto(false);
+  }, [photoIndex]);
+  useEffect(() => {
     setReviewEligible(false);
     if (!user) return;
     fetch(`${API}/reviews/eligibility/${listing.id}`, { headers: authHeaders() })
@@ -45,7 +54,6 @@ export default function ListingDetail({ listing, darkMode, onClose, isFaved, onF
   const textPrimary = darkMode ? "#fff" : G.ink;
   const textSecondary = darkMode ? "rgba(255,255,255,0.5)" : G.ink2;
   const borderColor = darkMode ? G.borderDark : G.border;
-  const photos = Array.isArray(listing.photos) ? listing.photos.filter(Boolean) : [];
   const movePhoto = (direction) => setPhotoIndex(index => (index + direction + photos.length) % photos.length);
 
   const handleOffer = async () => {
@@ -72,8 +80,8 @@ export default function ListingDetail({ listing, darkMode, onClose, isFaved, onF
         <button onClick={onClose}
           style={{ position: "absolute", top: 16, right: 16, zIndex: 10, width: 32, height: 32, borderRadius: "50%", background: "rgba(0,0,0,0.5)", border: "none", color: "#fff", fontSize: 18, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center" }}>×</button>
         <div className="ld-img" style={{ height: 420, position: "relative", display: "flex", alignItems: "center", justifyContent: "center", background: darkMode ? "#111" : "#f4f3ef" }}>
-          {photos.length > 0 ? (
-            <img src={photos[photoIndex]} alt={`${listing.title} — photo ${photoIndex + 1}`} style={{ width: "100%", height: "100%", objectFit: "contain", padding: 14, boxSizing: "border-box" }} />
+          {photos.length > 0 && !failedPhoto ? (
+            <img key={photos[photoIndex]} src={photos[photoIndex]} alt={`${listing.title} — photo ${photoIndex + 1}`} onError={() => setFailedPhoto(true)} style={{ width: "100%", height: "100%", objectFit: "contain", padding: 14, boxSizing: "border-box" }} />
           ) : (
             <ListingPlaceholder id={listing.id} category={listing.category} />
           )}

@@ -16,6 +16,18 @@ export function resolveImageUrl(value?: string | null) {
   return `${API_ORIGIN}/${url.replace(/^\//, '')}`;
 }
 
+export function listingPhotos(value?: string[] | string | null) {
+  if (Array.isArray(value)) return value.map(resolveImageUrl).filter((url): url is string => Boolean(url));
+  if (typeof value !== 'string' || !value.trim()) return [];
+  const normalized = value.trim();
+  try {
+    const parsed = JSON.parse(normalized);
+    if (Array.isArray(parsed)) return parsed.map(resolveImageUrl).filter((url): url is string => Boolean(url));
+  } catch {}
+  const url = resolveImageUrl(normalized);
+  return url ? [url] : [];
+}
+
 export const TOKEN_KEY = 'alsell_access_token';
 export const USER_KEY = 'alsell_account';
 

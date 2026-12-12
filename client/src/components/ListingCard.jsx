@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { G } from '../constants';
+import { G, listingPhotos } from '../constants';
 import { fmt, conditionColor, timeAgo } from '../utils';
 import ListingPlaceholder from './ListingPlaceholder';
 import AuctionBadge from './AuctionBadge';
@@ -7,14 +7,15 @@ import AuctionBadge from './AuctionBadge';
 export default function ListingCard({ listing, darkMode, onOpen, isFaved, onFave }) {
   const [hovered, setHovered] = useState(false);
   const cond = conditionColor(listing.condition);
+  const photo = listingPhotos(listing.photos)[0];
   return (
     <>
     <style>{`@media (max-width: 767px) { .lc-img { height: 120px !important; } .lc-price { font-size: 15px !important; } .lc-title { font-size: 12px !important; } }`}</style>
     <div onClick={() => onOpen(listing)} onMouseEnter={() => setHovered(true)} onMouseLeave={() => setHovered(false)}
       style={{ background: darkMode ? G.surface : "#fff", border: `1px solid ${darkMode ? (hovered ? "rgba(201,168,76,0.3)" : G.borderDark) : hovered ? "rgba(201,168,76,0.4)" : G.border}`, borderRadius: 14, overflow: "hidden", cursor: "pointer", transition: "all 0.2s", transform: hovered ? "translateY(-2px)" : "none", boxShadow: hovered ? `0 8px 24px rgba(0,0,0,${darkMode ? "0.4" : "0.08"})` : "none" }}>
       <div className="lc-img" style={{ height: 160, overflow: "hidden", position: "relative" }}>
-        {listing.photos && listing.photos.length > 0 ? (
-          <img src={listing.photos[0]} alt={listing.title} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+        {photo ? (
+          <img src={photo} alt={listing.title} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
         ) : (
           <ListingPlaceholder id={listing.id} category={listing.category} />
         )}

@@ -1,4 +1,23 @@
 export const API = import.meta.env.VITE_API_URL || "http://localhost:3000/api";
+const API_ORIGIN = API.replace(/\/api\/?$/, "");
+
+export const resolveImageUrl = (value) => {
+  if (typeof value !== "string" || !value.trim()) return null;
+  const url = value.trim();
+  if (/^(https?:)?\/\//i.test(url)) return url.startsWith("//") ? `https:${url}` : url;
+  return `${API_ORIGIN}/${url.replace(/^\//, "")}`;
+};
+
+export const listingPhotos = (value) => {
+  if (Array.isArray(value)) return value.map(resolveImageUrl).filter(Boolean);
+  if (typeof value !== "string" || !value.trim()) return [];
+  const normalized = value.trim();
+  try {
+    const parsed = JSON.parse(normalized);
+    if (Array.isArray(parsed)) return parsed.map(resolveImageUrl).filter(Boolean);
+  } catch {}
+  return [resolveImageUrl(normalized)].filter(Boolean);
+};
 export const SOCKET_URL = import.meta.env.VITE_SOCKET_URL || "http://localhost:3000";
 export const DASHBOARD_URL = import.meta.env.VITE_DASHBOARD_URL || "https://alsell-dash.vercel.app";
 

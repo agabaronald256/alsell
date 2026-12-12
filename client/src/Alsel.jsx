@@ -228,6 +228,16 @@ export default function Alsel() {
   };
 
   const handleOpenListing = (listing) => {
+    setSelectedListing(listing);
+    fetch(`${API}/listings/${listing.id}`)
+      .then(async (res) => {
+        if (!res.ok) return null;
+        return res.json();
+      })
+      .then((details) => {
+        if (details) setSelectedListing((current) => current && String(current.id) === String(listing.id) ? { ...current, ...details } : current);
+      })
+      .catch(() => {});
     if (listing.is_auction) {
       setBidListing(listing);
       fetch(`${API}/auctions/listing/${listing.id}`, { headers: authHeaders() })
