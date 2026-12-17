@@ -1,11 +1,13 @@
 from pathlib import Path
 
-from PIL import Image, ImageChops
+from PIL import Image, ImageChops, ImageDraw, ImageFont
 
 
 ROOT = Path(__file__).resolve().parents[1]
 ASSETS = ROOT / "assets"
 ANDROID_RES = ROOT / "android" / "app" / "src" / "main" / "res"
+CLIENT_ASSETS = ROOT.parent / "client" / "src" / "assets"
+CLIENT_PUBLIC = ROOT.parent / "client" / "public"
 SOURCE = ASSETS / "alsell-logo-source.jpeg"
 
 
@@ -54,6 +56,23 @@ def save_asset_images(mark):
     white = (255, 255, 255, 255)
     icon = centered(mark, 1024, 0.86, white)
     icon.save(ASSETS / "icon.png")
+    mark_icon = centered(mark, 512, 0.88, white)
+    mark_icon.save(ASSETS / "alsel-mark.png")
+    mark_icon.save(CLIENT_ASSETS / "alsel-mark.png")
+    mark_icon.save(CLIENT_PUBLIC / "alsel-mark.png")
+
+    wordmark = Image.new("RGBA", (1280, 400), (0, 0, 0, 0))
+    wordmark.paste(centered(mark, 320, 0.88, white), (80, 40))
+    font_path = Path("C:/Windows/Fonts/arialbd.ttf")
+    font = ImageFont.truetype(str(font_path), 176) if font_path.exists() else ImageFont.load_default()
+    draw = ImageDraw.Draw(wordmark)
+    text_x = 445
+    text_bounds = font.getbbox("alsel")
+    text_y = (400 - (text_bounds[3] - text_bounds[1])) // 2 - text_bounds[1]
+    draw.text((text_x, text_y), "al", font=font, fill="#D3B152")
+    al_width = draw.textlength("al", font=font)
+    draw.text((text_x + al_width - 4, text_y), "sel", font=font, fill="#161616")
+    wordmark.save(ASSETS / "alsel-wordmark.png")
 
     centered(mark, 1024, 0.64).save(ASSETS / "android-icon-foreground.png")
     centered(mark, 1024, 0.64, white).save(ASSETS / "android-icon-background.png")
@@ -69,14 +88,15 @@ def save_asset_images(mark):
 def save_native_images(mark):
     white = (255, 255, 255, 255)
     splash_sizes = {
-        "drawable-mdpi": 288,
-        "drawable-hdpi": 432,
-        "drawable-xhdpi": 576,
-        "drawable-xxhdpi": 864,
-        "drawable-xxxhdpi": 1152,
+        "drawable-mdpi": (320, 100),
+        "drawable-hdpi": (480, 150),
+        "drawable-xhdpi": (640, 200),
+        "drawable-xxhdpi": (960, 300),
+        "drawable-xxxhdpi": (1280, 400),
     }
+    wordmark = Image.open(ASSETS / "alsel-wordmark.png").convert("RGBA")
     for folder, size in splash_sizes.items():
-        centered(mark, size, 0.82).save(ANDROID_RES / folder / "splashscreen_logo.png")
+        wordmark.resize(size, Image.Resampling.LANCZOS).save(ANDROID_RES / folder / "splashscreen_logo.png")
 
     density_sizes = {
         "mipmap-mdpi": (48, 108),

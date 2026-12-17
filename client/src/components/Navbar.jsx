@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { G } from '../constants';
+import BrandLogo from './BrandLogo';
 
 export default function Navbar({ darkMode, setDarkMode, onSell, searchQuery, setSearchQuery, onSearch, user, onAuthOpen, onNotifications, unreadCount, onOffers, onFavourites, onBundles, onSecurity, onDashboard }) {
   const [menuOpen, setMenuOpen] = useState(false);
@@ -44,9 +45,7 @@ export default function Navbar({ darkMode, setDarkMode, onSell, searchQuery, set
       `}</style>
       <nav style={{ background: darkMode ? G.black : "#fff", borderBottom: `1px solid ${darkMode ? G.borderDark : G.border}`, position: "sticky", top: 0, zIndex: 100, transition: "background 0.3s" }}>
         <div style={{ maxWidth: 1200, margin: "0 auto", padding: "0 20px", height: 64, display: "flex", alignItems: "center", gap: 16 }}>
-          <div style={{ fontSize: 24, fontFamily: "'Clash Display','DM Sans',sans-serif", fontWeight: 700, letterSpacing: -1, color: G.gold, flexShrink: 0 }}>
-            al<span style={{ color: darkMode ? "#fff" : G.ink }}>sel</span>
-          </div>
+          <BrandLogo darkMode={darkMode} size={34} />
           <div className="nav-search" style={{ flex: 1, maxWidth: 480, display: "flex", alignItems: "center", background: darkMode ? G.surface : G.cream, border: `1.5px solid ${darkMode ? "rgba(201,168,76,0.2)" : G.border}`, borderRadius: 10, padding: "0 14px", height: 40, gap: 8 }}>
             <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
               <circle cx="5.5" cy="5.5" r="4" stroke={G.ink3} strokeWidth="1.5" />
@@ -93,9 +92,7 @@ export default function Navbar({ darkMode, setDarkMode, onSell, searchQuery, set
       </nav>
       <div className={`nav-mobile-overlay ${menuOpen ? 'open' : ''}`} onClick={() => setMenuOpen(false)} />
       <div className={`nav-drawer ${menuOpen ? 'open' : ''}`}>
-        <div style={{ fontSize: 24, fontFamily: "'Clash Display','DM Sans',sans-serif", fontWeight: 700, letterSpacing: -1, color: G.gold, marginBottom: 16 }}>
-          al<span style={{ color: darkMode ? "#fff" : G.ink }}>sel</span>
-        </div>
+        <BrandLogo darkMode={darkMode} size={36} style={{ marginBottom: 16 }} />
         <button onClick={() => { setDarkMode(!darkMode); setMenuOpen(false); }} style={mobileIconBtn}>
           {darkMode ? "☀" : "☾"} {darkMode ? "Light Mode" : "Dark Mode"}
         </button>

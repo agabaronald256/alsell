@@ -532,8 +532,8 @@ function ScreenHeader({ title, subtitle }: { title: string; subtitle?: string })
   return (
     <View style={styles.screenHeader}>
       <View style={styles.brandLine}>
-        <Text style={styles.brand}>al<Text style={styles.brandWhite}>sel</Text></Text>
-        <Text style={styles.countryBadge}>UG</Text>
+        <Image source={require('./assets/alsel-mark.png')} resizeMode="contain" style={styles.brandMark} />
+        <Text accessibilityLabel="alsel" style={styles.brand}>al<Text style={styles.brandWhite}>sel</Text></Text>
       </View>
       <Text style={styles.screenTitle}>{title}</Text>
       {subtitle ? <Text style={styles.screenSubtitle}>{subtitle}</Text> : null}
@@ -745,10 +745,10 @@ const styles = StyleSheet.create({
   listContent: { paddingHorizontal: 16, paddingBottom: 18, flexGrow: 1 },
   pageContent: { paddingHorizontal: 20, paddingTop: 18, paddingBottom: 32, flexGrow: 1 },
   screenHeader: { paddingTop: 14, paddingBottom: 18 },
-  brandLine: { flexDirection: 'row', alignItems: 'center', marginBottom: 22 },
+  brandLine: { flexDirection: 'row', alignItems: 'center', gap: 9, marginBottom: 22 },
+  brandMark: { width: 34, height: 34, borderRadius: 7, backgroundColor: '#FFFFFF' },
   brand: { color: C.gold, fontSize: 23, fontWeight: '800', letterSpacing: -1.2 },
   brandWhite: { color: C.white },
-  countryBadge: { color: C.goldSoft, borderWidth: 1, borderColor: '#514526', borderRadius: 6, overflow: 'hidden', fontSize: 9, fontWeight: '700', letterSpacing: 1, paddingHorizontal: 6, paddingVertical: 3, marginLeft: 8 },
   screenTitle: { color: C.white, fontSize: 26, fontWeight: '700', letterSpacing: -0.8 },
   screenSubtitle: { color: C.muted, fontSize: 13, marginTop: 6 },
   searchRow: { height: 50, backgroundColor: C.panel, borderColor: C.line, borderWidth: 1, borderRadius: 13, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 13, marginBottom: 14 },
