@@ -20,6 +20,7 @@ import * as ImagePicker from 'expo-image-picker';
 import * as Location from 'expo-location';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { API_BASE, apiRequest, clearToken, listingPhotos, readToken, readUser, resolveImageUrl, saveToken, saveUser } from './src/api';
+import MarketplaceWorkspaces from './src/MarketplaceWorkspaces';
 
 type User = { id: number | string; email: string; username: string; role: string };
 type Listing = {
@@ -38,6 +39,8 @@ type Listing = {
   is_verified?: boolean;
   is_auction?: boolean;
   auction_current_price?: number;
+  latitude?: number | null;
+  longitude?: number | null;
 };
 type ListingResponse = { listings: Listing[]; total: number; page: number; pages: number };
 type Tab = 'explore' | 'saved' | 'sell' | 'account';
@@ -163,6 +166,7 @@ export default function App() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [selected, setSelected] = useState<Listing | null>(null);
+  const [editingListing, setEditingListing] = useState<Listing | null>(null);
   const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -302,7 +306,7 @@ export default function App() {
 
   const choosePhotos = async () => {
     if (!token) { setTab('account'); Alert.alert('Sign in to sell', 'Sign in before creating a listing.'); return; }
-    const remaining = 10 - photoUris.length;
+    const remaining = 10 - Math.max(photoUris.length, photoUrls.length);
     if (remaining <= 0) { Alert.alert('Photo limit reached', 'A listing can include up to 10 photos.'); return; }
     const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!permission.granted) { Alert.alert('Photo access needed', 'Allow AlSell to select listing photos from your library.'); return; }
@@ -366,19 +370,21 @@ export default function App() {
     listingSubmitLock.current = true;
     setSellBusy(true);
     try {
-      const listing = await apiRequest<Listing>('/listings', {
-        method: 'POST',
-        body: JSON.stringify({ ...form, request_id: listingRequestId.current, title: form.title.trim(), price: Number(form.price), location: form.location.trim(), photos: photoUrls }),
-      }, token);
+      const payload = { ...form, title: form.title.trim(), price: Number(form.price), location: form.location.trim(), photos: photoUrls };
+      const listing = editingListing
+        ? await apiRequest<Listing>(`/listings/${editingListing.id}`, { method: 'PATCH', body: JSON.stringify(payload) }, token)
+        : await apiRequest<Listing>('/listings', { method: 'POST', body: JSON.stringify({ ...payload, request_id: listingRequestId.current }) }, token);
       listingRequestId.current = createRequestId();
+      setEditingListing(null);
       setForm({ title: '', description: '', price: '', category: 'electronics', condition: '', location: 'Kampala', status: 'active', latitude: null, longitude: null });
       setPhotoUris([]);
       setPhotoUrls([]);
-      setTab('explore');
+      setTab(editingListing ? 'account' : 'explore');
       setCategory('all');
       setSearch('');
-      setSelected(listing.status === 'active' ? listing : null);
-      if (listing.status === 'draft') Alert.alert('Draft saved', 'Only you can see this listing. You can edit and publish it later from your seller dashboard.');
+      setSelected(!editingListing && listing.status === 'active' ? listing : null);
+      if (editingListing) Alert.alert('Listing updated', 'Your changes are saved.');
+      else if (listing.status === 'draft') Alert.alert('Draft saved', 'Only you can see this listing. You can edit and publish it later from your seller dashboard.');
       else if (listing.status === 'pending') Alert.alert('Submitted for review', 'Only you can see this listing until AlSell reviews and approves it.');
       else Alert.alert('Listing published', 'Your item is now visible in the AlSell marketplace.');
     } catch (createError) {
@@ -387,6 +393,24 @@ export default function App() {
       listingSubmitLock.current = false;
       setSellBusy(false);
     }
+  };
+
+  const editListing = (listing: Listing) => {
+    setEditingListing(listing);
+    setForm({
+      title: listing.title,
+      description: listing.description || '',
+      price: String(listing.price || ''),
+      category: listing.category || 'other',
+      condition: listing.condition || '',
+      location: listing.location || '',
+      status: listing.status || 'active',
+      latitude: listing.latitude ?? null,
+      longitude: listing.longitude ?? null,
+    });
+    setPhotoUris([]);
+    setPhotoUrls(listingPhotos(listing.photos));
+    setTab('sell');
   };
 
   const sendOffer = async () => {
@@ -463,12 +487,16 @@ export default function App() {
               onUseDeviceLocation={useDeviceLocation}
               onChoosePhotos={choosePhotos}
               onPublish={createListing}
+              editing={Boolean(editingListing)}
+              onCancelEdit={() => { setEditingListing(null); setPhotoUris([]); setPhotoUrls([]); setTab('account'); }}
+              onRemovePhoto={(url) => setPhotoUrls((current) => current.filter((photo) => photo !== url))}
               onSignIn={() => setTab('account')}
             />
           )}
           {tab === 'account' && (
             <AccountScreen
               user={user}
+              token={token}
               authMode={authMode}
               setAuthMode={setAuthMode}
               email={email}
@@ -480,6 +508,7 @@ export default function App() {
               busy={authBusy}
               onSubmit={signIn}
               onSignOut={signOut}
+              onEditListing={editListing}
             />
           )}
           <View style={styles.tabBar}>
@@ -585,21 +614,23 @@ function SavedScreen({ listings, loading, refreshing, onRefresh, onOpen, savedId
   />;
 }
 
-function SellScreen({ signedIn, form, setForm, photoUris, photoUrls, busy, locationBusy, onUseDeviceLocation, onChoosePhotos, onPublish, onSignIn }: {
+function SellScreen({ signedIn, form, setForm, photoUris, photoUrls, busy, locationBusy, onUseDeviceLocation, onChoosePhotos, onPublish, editing = false, onCancelEdit, onRemovePhoto, onSignIn }: {
   signedIn: boolean; form: { title: string; description: string; price: string; category: string; condition: string; location: string; status: string; latitude: number | null; longitude: number | null };
   setForm: React.Dispatch<React.SetStateAction<{ title: string; description: string; price: string; category: string; condition: string; location: string; status: string; latitude: number | null; longitude: number | null }>>;
-  photoUris: string[]; photoUrls: string[]; busy: boolean; locationBusy: boolean; onUseDeviceLocation: () => void; onChoosePhotos: () => void; onPublish: () => void; onSignIn: () => void;
+  photoUris: string[]; photoUrls: string[]; busy: boolean; locationBusy: boolean; onUseDeviceLocation: () => void; onChoosePhotos: () => void; onPublish: () => void;
+  editing?: boolean; onCancelEdit?: () => void; onRemovePhoto?: (url: string) => void; onSignIn: () => void;
 }) {
   const update = (key: 'title' | 'description' | 'price' | 'category' | 'condition' | 'status', value: string) => setForm((current) => ({ ...current, [key]: value }));
   if (!signedIn) return <ScrollView contentContainerStyle={styles.pageContent}><ScreenHeader title="Sell on AlSell." subtitle="Reach buyers looking nearby." /><View style={styles.signInCard}><Text style={styles.cardTitle}>Your shop starts here</Text><Text style={styles.bodyCopy}>Sign in to publish a listing and manage it from your account.</Text><AppButton title="Sign in to continue" onPress={onSignIn} /></View></ScrollView>;
   return <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
     <ScrollView contentContainerStyle={styles.pageContent} keyboardShouldPersistTaps="handled">
-      <ScreenHeader title="Sell on AlSell." subtitle="Make a good listing. Find a good buyer." />
+      <ScreenHeader title={editing ? 'Update your listing.' : 'Sell on AlSell.'} subtitle={editing ? 'Keep the item details and availability accurate.' : 'Make a good listing. Find a good buyer.'} />
+      {editing && <AppButton title="Cancel editing" onPress={onCancelEdit || (() => {})} secondary />}
       <View style={styles.formCard}>
         <Text style={styles.formHeading}>Your listing</Text>
         <Text style={styles.fieldLabel}>PHOTOS · {photoUrls.length}/10 uploaded</Text>
-        <Pressable onPress={onChoosePhotos} style={styles.photoPicker}>
-          {photoUris.length ? <ScrollView horizontal showsHorizontalScrollIndicator={false}>{photoUris.map((uri) => <Image key={uri} source={{ uri }} style={styles.selectedPhoto} />)}</ScrollView> : <Text style={styles.photoPickerText}>＋  Add product photos</Text>}
+        <Pressable onPress={onChoosePhotos} disabled={busy} style={styles.photoPicker}>
+          {photoUrls.length ? <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ alignItems: 'center' }}>{photoUrls.map((url) => <View key={url} style={styles.photoThumbWrap}><Image source={{ uri: resolveImageUrl(url) || url }} style={styles.selectedPhoto} /><Pressable accessibilityRole="button" accessibilityLabel="Remove photo" onPress={() => onRemovePhoto?.(url)} style={styles.removePhoto}><Text style={styles.removePhotoText}>×</Text></Pressable></View>)}</ScrollView> : photoUris.length ? <ScrollView horizontal showsHorizontalScrollIndicator={false}>{photoUris.map((uri) => <Image key={uri} source={{ uri }} style={styles.selectedPhoto} />)}</ScrollView> : <Text style={styles.photoPickerText}>＋  Add product photos</Text>}
         </Pressable>
         <Field label="Title" value={form.title} onChangeText={(value) => update('title', value)} placeholder="e.g. Samsung Galaxy S23" />
         <Field label="Price · UGX" value={form.price} onChangeText={(value) => update('price', value.replace(/[^\d]/g, ''))} placeholder="450000" keyboardType="numeric" />
@@ -621,17 +652,18 @@ function SellScreen({ signedIn, form, setForm, photoUris, photoUrls, busy, locat
         <AppButton title={locationBusy ? 'Finding your location…' : '◎ Use my location'} onPress={onUseDeviceLocation} secondary disabled={locationBusy} />
         <Text style={styles.formFootnote}>Place names © OpenStreetMap</Text>
         <Field label="Description" value={form.description} onChangeText={(value) => update('description', value)} placeholder="Describe the item, its condition and any useful details…" multiline />
-        <AppButton title={busy ? 'Working…' : form.status === 'draft' ? 'Save as draft' : form.status === 'pending' ? 'Submit for review' : 'Publish listing'} onPress={onPublish} disabled={busy} />
+        <AppButton title={busy ? 'Working…' : editing ? 'Save listing changes' : form.status === 'draft' ? 'Save as draft' : form.status === 'pending' ? 'Submit for review' : 'Publish listing'} onPress={onPublish} disabled={busy} />
         <Text style={styles.formFootnote}>Listings are visible after publishing. Use original photos where possible.</Text>
       </View>
     </ScrollView>
   </KeyboardAvoidingView>;
 }
 
-function AccountScreen({ user, authMode, setAuthMode, email, setEmail, password, setPassword, username, setUsername, busy, onSubmit, onSignOut }: {
+function AccountScreen({ user, token, authMode, setAuthMode, email, setEmail, password, setPassword, username, setUsername, busy, onSubmit, onSignOut, onEditListing }: {
+  token: string | null;
   user: User | null; authMode: 'login' | 'register'; setAuthMode: (value: 'login' | 'register') => void;
   email: string; setEmail: (value: string) => void; password: string; setPassword: (value: string) => void;
-  username: string; setUsername: (value: string) => void; busy: boolean; onSubmit: () => void; onSignOut: () => void;
+  username: string; setUsername: (value: string) => void; busy: boolean; onSubmit: () => void; onSignOut: () => void; onEditListing: (listing: Listing) => void;
 }) {
   return <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
     <ScrollView contentContainerStyle={styles.pageContent} keyboardShouldPersistTaps="handled">
@@ -641,7 +673,7 @@ function AccountScreen({ user, authMode, setAuthMode, email, setEmail, password,
         <Text style={styles.profileName}>{user.username}</Text>
         <Text style={styles.profileEmail}>{user.email}</Text>
         <View style={styles.profileInfo}><Text style={styles.profileInfoLabel}>Account type</Text><Text style={styles.profileInfoValue}>{user.role === 'superadmin' ? 'AlSell Operations' : 'Marketplace member'}</Text></View>
-        <View style={styles.profileInfo}><Text style={styles.profileInfoLabel}>Marketplace API</Text><Text numberOfLines={1} style={styles.profileInfoValue}>{API_BASE}</Text></View>
+        {token && <MarketplaceWorkspaces token={token} userId={user.id} onEdit={onEditListing} />}
         <AppButton title="Sign out" secondary onPress={onSignOut} />
       </View> : <View style={styles.formCard}>
         <View style={styles.authTabs}><Pressable onPress={() => setAuthMode('login')} style={[styles.authTab, authMode === 'login' && styles.authTabActive]}><Text style={[styles.authTabText, authMode === 'login' && styles.authTabTextActive]}>Sign in</Text></Pressable><Pressable onPress={() => setAuthMode('register')} style={[styles.authTab, authMode === 'register' && styles.authTabActive]}><Text style={[styles.authTabText, authMode === 'register' && styles.authTabTextActive]}>Create account</Text></Pressable></View>
@@ -782,6 +814,9 @@ const styles = StyleSheet.create({
   photoPicker: { minHeight: 94, borderColor: '#554723', borderWidth: 1, borderStyle: 'dashed', backgroundColor: '#1D1A13', borderRadius: 12, justifyContent: 'center', alignItems: 'center', marginTop: 7, marginBottom: 4, overflow: 'hidden' },
   photoPickerText: { color: C.goldSoft, fontWeight: '700', fontSize: 13 },
   selectedPhoto: { width: 84, height: 84, borderRadius: 10, marginHorizontal: 5 },
+  photoThumbWrap: { position: 'relative', marginHorizontal: 4 },
+  removePhoto: { position: 'absolute', top: 2, right: 2, width: 22, height: 22, borderRadius: 12, backgroundColor: 'rgba(13,13,13,0.88)', alignItems: 'center', justifyContent: 'center' },
+  removePhotoText: { color: C.white, fontSize: 17, lineHeight: 19, fontWeight: '700' },
   conditionRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 },
   conditionChip: { borderWidth: 1, borderColor: '#393939', backgroundColor: C.panel2, borderRadius: 20, paddingHorizontal: 10, paddingVertical: 9 },
   conditionChipActive: { backgroundColor: '#342D1B', borderColor: C.gold },

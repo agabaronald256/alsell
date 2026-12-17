@@ -117,7 +117,7 @@ router.get('/offers', auth, async (req, res) => {
     );
     params.push(limit, offset);
     const result = await db.query(`
-      SELECT o.*, COALESCE(b.title,l.title) as listing_title,
+      SELECT o.*, l.user_id AS seller_id, COALESCE(b.title,l.title) as listing_title,
         COALESCE(b.bundle_price,l.price) as listing_price, b.id as bundle_id,
         l.photos as listing_photos, l.category,
         u.username as buyer_name, u.rating_avg as buyer_rating
